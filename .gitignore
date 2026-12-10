@@ -4,6 +4,7 @@ dist/
 dist-ssr/
 
 # Local environment & editor artifacts
+*.tsbuildinfo
 *.local
 .env
 .env.*
