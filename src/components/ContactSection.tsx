@@ -3,9 +3,9 @@ import {
   ArrowUpRight,
   Check,
   Copy,
+  Globe2,
   Linkedin,
   Mail,
-  MessageSquare,
   Send,
 } from 'lucide-react';
 import { PROFILE } from '../data/portfolioData';
@@ -22,6 +22,7 @@ const TIMELINE_OPTIONS = ['Immediate (1–2 Weeks)', 'This Month', 'Quarterly Re
 
 export const ContactSection: React.FC = () => {
   const [copiedEmail, setCopiedEmail] = useState(false);
+  const [copiedBrief, setCopiedBrief] = useState(false);
   const [selectedScope, setSelectedScope] = useState<string>(SCOPE_OPTIONS[0]);
   const [selectedTimeline, setSelectedTimeline] = useState<string>(TIMELINE_OPTIONS[0]);
   const [clientName, setClientName] = useState('');
@@ -49,7 +50,15 @@ export const ContactSection: React.FC = () => {
     `[Project Inquiry] ${selectedScope}`
   )}&body=${encodeURIComponent(buildMessageBody())}`;
 
-  const whatsappHref = `${PROFILE.whatsappUrl}?text=${encodeURIComponent(buildMessageBody())}`;
+  const handleCopyBrief = async () => {
+    try {
+      await navigator.clipboard.writeText(buildMessageBody());
+      setCopiedBrief(true);
+      window.setTimeout(() => setCopiedBrief(false), 2200);
+    } catch {
+      // Fallback ignored if clipboard blocked
+    }
+  };
 
   return (
     <section
@@ -69,7 +78,8 @@ export const ContactSection: React.FC = () => {
             </h2>
             <p className="mt-4 text-sm leading-relaxed text-[#A7B0BD] sm:text-base">
               Based in {PROFILE.location} — collaborating seamlessly with teams in{' '}
-              {PROFILE.globalMarkets}. Reach out directly via email, WhatsApp, or LinkedIn.
+              {PROFILE.globalMarkets}. Reach out directly via email or LinkedIn; direct call links
+              are shared once we connect.
             </p>
 
             <div className="mt-8 space-y-3.5">
@@ -112,27 +122,6 @@ export const ContactSection: React.FC = () => {
                 </button>
               </div>
 
-              {/* WhatsApp Card */}
-              <a
-                href={PROFILE.whatsappUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center justify-between gap-3 rounded-2xl border border-[#F5F3EE]/12 bg-[#0B0D11] p-4 transition-colors hover:border-emerald-400/35"
-              >
-                <div className="flex items-center gap-3.5">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-400/25 bg-emerald-500/10 text-emerald-300">
-                    <MessageSquare className="h-4 w-4" />
-                  </span>
-                  <div>
-                    <p className="font-mono text-[10px] tracking-wider text-[#98A0AD] uppercase">
-                      Phone / WhatsApp
-                    </p>
-                    <p className="text-sm font-semibold text-[#F5F3EE]">{PROFILE.phone}</p>
-                  </div>
-                </div>
-                <ArrowUpRight className="h-4 w-4 text-[#98A0AD]" />
-              </a>
-
               {/* LinkedIn Card */}
               <a
                 href={PROFILE.linkedinUrl}
@@ -155,6 +144,23 @@ export const ContactSection: React.FC = () => {
                 </div>
                 <ArrowUpRight className="h-4 w-4 text-[#98A0AD]" />
               </a>
+
+              {/* Remote Collaboration & Timezone Card */}
+              <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#F5F3EE]/12 bg-[#0B0D11] p-4">
+                <div className="flex items-center gap-3.5">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-400/25 bg-emerald-500/10 text-emerald-300">
+                    <Globe2 className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <p className="font-mono text-[10px] tracking-wider text-[#98A0AD] uppercase">
+                      Global Timezone Overlap
+                    </p>
+                    <p className="text-sm font-semibold text-[#F5F3EE]">
+                      {PROFILE.location} · {PROFILE.globalMarkets}
+                    </p>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -263,24 +269,32 @@ export const ContactSection: React.FC = () => {
                 <div className="flex flex-col gap-3 pt-2 sm:flex-row">
                   <Magnetic strength={0.18} className="flex-1">
                     <a
-                      href={whatsappHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                      href={mailtoHref}
                       className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#F5F3EE] px-5 py-3 text-sm font-semibold text-[#060709] transition-colors hover:bg-emerald-300"
                     >
-                      <MessageSquare className="h-4 w-4" />
-                      <span>Send via WhatsApp</span>
+                      <Send className="h-4 w-4" />
+                      <span>Dispatch Email Brief</span>
                       <ArrowUpRight className="h-4 w-4" />
                     </a>
                   </Magnetic>
                   <Magnetic strength={0.18} className="flex-1">
-                    <a
-                      href={mailtoHref}
+                    <button
+                      type="button"
+                      onClick={handleCopyBrief}
                       className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#F5F3EE]/15 bg-[#12161E] px-5 py-3 text-sm font-semibold text-[#F5F3EE] transition-colors hover:border-emerald-400/45 hover:text-emerald-300"
                     >
-                      <Send className="h-4 w-4 text-emerald-400" />
-                      <span>Compose Email Brief</span>
-                    </a>
+                      {copiedBrief ? (
+                        <>
+                          <Check className="h-4 w-4 text-emerald-400" />
+                          <span className="text-emerald-300">Copied Brief</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-4 w-4 text-emerald-400" />
+                          <span>Copy Formatted Brief</span>
+                        </>
+                      )}
+                    </button>
                   </Magnetic>
                 </div>
               </div>

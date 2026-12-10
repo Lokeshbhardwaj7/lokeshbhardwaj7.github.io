@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import {
@@ -52,19 +53,19 @@ const ProjectBlueprintPreview: React.FC<{ project: ProjectItem }> = ({ project }
   if (project.id === 'envesthub') {
     return (
       <div className="rounded-xl border border-[#F5F3EE]/10 bg-[#07090C] p-4 font-mono text-[11px]">
-        <div className="mb-3 flex items-center justify-between text-[#98A0AD]">
-          <span>SCHEMA_ENGINE // FUND_INSIGHTS</span>
-          <span className="text-[#D6C3A5]">JSON_DRIVEN</span>
+        <div className="mb-3 flex items-center justify-between gap-2 text-[#98A0AD]">
+          <span className="truncate">SCHEMA // AI_DOC_BOT</span>
+          <span className="shrink-0 text-[#D6C3A5]">JSON + CHATBOT</span>
         </div>
         <div className="space-y-1.5 rounded-lg border border-[#F5F3EE]/8 bg-[#0D1016] p-3 text-[11px] leading-relaxed">
           <p className="text-[#98A0AD]">
             {'{ '}
-            <span className="text-[#D6C3A5]">&quot;section&quot;</span>:{' '}
-            <span className="text-emerald-300">&quot;fund_document_insights&quot;</span>,
+            <span className="text-[#D6C3A5]">&quot;doc_store&quot;</span>:{' '}
+            <span className="text-emerald-300">&quot;json_schema_db&quot;</span>,
           </p>
           <p className="pl-3 text-[#98A0AD]">
-            <span className="text-[#D6C3A5]">&quot;renderer&quot;</span>:{' '}
-            <span className="text-[#F5F3EE]">&quot;DynamicSchemaFactory&quot;</span>,
+            <span className="text-[#D6C3A5]">&quot;ai_chat&quot;</span>:{' '}
+            <span className="text-[#F5F3EE]">&quot;Q&amp;A · Upload · Update&quot;</span>,
           </p>
           <p className="pl-3 text-[#98A0AD]">
             <span className="text-[#D6C3A5]">&quot;api&quot;</span>:{' '}
@@ -105,7 +106,16 @@ export const CaseStudies: React.FC<CaseStudiesProps> = ({ onModalToggle }) => {
   const [selectedProject, setSelectedProject] = useState<ProjectItem | null>(null);
 
   useEffect(() => {
-    onModalToggle?.(Boolean(selectedProject));
+    const isOpen = Boolean(selectedProject);
+    onModalToggle?.(isOpen);
+
+    if (isOpen) {
+      const prevBodyOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      return () => {
+        document.body.style.overflow = prevBodyOverflow;
+      };
+    }
   }, [selectedProject, onModalToggle]);
 
   useEffect(() => {
@@ -227,7 +237,7 @@ export const CaseStudies: React.FC<CaseStudiesProps> = ({ onModalToggle }) => {
                   <ProjectBlueprintPreview project={project} />
 
                   {/* Spec Trio */}
-                  <div className="grid grid-cols-3 gap-2.5">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                     {project.verifiedSpecs.map((spec) => (
                       <div
                         key={spec.label}
@@ -236,7 +246,9 @@ export const CaseStudies: React.FC<CaseStudiesProps> = ({ onModalToggle }) => {
                         <p className="font-mono text-[10px] tracking-wider text-[#98A0AD] uppercase">
                           {spec.label}
                         </p>
-                        <p className="mt-1 text-xs font-semibold text-[#F5F3EE]">{spec.value}</p>
+                        <p className="mt-1 break-words text-xs font-semibold text-[#F5F3EE]">
+                          {spec.value}
+                        </p>
                       </div>
                     ))}
                   </div>
@@ -259,98 +271,108 @@ export const CaseStudies: React.FC<CaseStudiesProps> = ({ onModalToggle }) => {
         </div>
       </div>
 
-      {/* Architecture Modal */}
-      {selectedProject && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="modal-project-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#040507]/85 p-4 backdrop-blur-xl"
-          onClick={() => setSelectedProject(null)}
-        >
+      {/* Architecture Modal rendered via Portal above Navbar & Lenis scroll capture */}
+      {selectedProject &&
+        createPortal(
           <div
-            className="max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-[#F5F3EE]/15 bg-[#0B0D11] p-6 shadow-2xl sm:p-8"
-            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="modal-project-title"
+            data-lenis-prevent="true"
+            className="fixed inset-0 z-[70] flex items-center justify-center bg-[#040507]/90 p-3 backdrop-blur-xl sm:p-6"
+            onClick={() => setSelectedProject(null)}
           >
-            <div className="flex items-start justify-between gap-4 border-b border-[#F5F3EE]/10 pb-5">
-              <div>
-                <p className="font-mono text-xs text-emerald-300">
-                  ARCHITECTURE SPEC // CASE {selectedProject.index}
-                </p>
-                <h3
-                  id="modal-project-title"
-                  className="mt-1 text-2xl font-bold text-[#F5F3EE]"
+            <div
+              data-lenis-prevent="true"
+              className="flex max-h-[85dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-[#F5F3EE]/15 bg-[#0B0D11] shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Fixed Modal Header */}
+              <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[#F5F3EE]/10 px-5 py-4 sm:px-8 sm:py-5">
+                <div className="min-w-0">
+                  <p className="font-mono text-xs text-emerald-300">
+                    ARCHITECTURE SPEC // CASE {selectedProject.index}
+                  </p>
+                  <h3
+                    id="modal-project-title"
+                    className="mt-1 text-xl font-bold text-[#F5F3EE] sm:text-2xl"
+                  >
+                    {selectedProject.title}
+                  </h3>
+                  <p className="mt-1 font-mono text-xs text-[#98A0AD]">
+                    {selectedProject.period} · {selectedProject.companyContext}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedProject(null)}
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#F5F3EE]/15 bg-[#12161E] text-[#F5F3EE] hover:border-emerald-400/50"
+                  aria-label="Close architecture modal"
                 >
-                  {selectedProject.title}
-                </h3>
-                <p className="mt-1 font-mono text-xs text-[#98A0AD]">
-                  {selectedProject.period} · {selectedProject.companyContext}
-                </p>
+                  <X className="h-4 w-4" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setSelectedProject(null)}
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#F5F3EE]/15 bg-[#12161E] text-[#F5F3EE] hover:border-emerald-400/50"
-                aria-label="Close architecture modal"
+
+              {/* Dedicated Touch & Wheel Scrollable Body */}
+              <div
+                data-lenis-prevent="true"
+                className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain touch-pan-y px-5 py-5 sm:px-8 sm:py-6"
+                style={{ WebkitOverflowScrolling: 'touch' }}
               >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="mt-6 space-y-6">
-              <div>
-                <h4 className="flex items-center gap-2 font-mono text-xs tracking-wider text-[#D6C3A5] uppercase">
-                  <GitBranch className="h-3.5 w-3.5" />
-                  Core Architectural Layers
-                </h4>
-                <div className="mt-3 space-y-3">
-                  {selectedProject.architectureModules.map((mod) => (
-                    <div
-                      key={mod.layer}
-                      className="rounded-xl border border-[#F5F3EE]/10 bg-[#07090C] p-4"
-                    >
-                      <p className="text-sm font-semibold text-[#F5F3EE]">{mod.layer}</p>
-                      <p className="mt-1 text-sm leading-relaxed text-[#A7B0BD]">{mod.detail}</p>
-                    </div>
-                  ))}
+                <div>
+                  <h4 className="flex items-center gap-2 font-mono text-xs tracking-wider text-[#D6C3A5] uppercase">
+                    <GitBranch className="h-3.5 w-3.5" />
+                    Core Architectural Layers
+                  </h4>
+                  <div className="mt-3 space-y-3">
+                    {selectedProject.architectureModules.map((mod) => (
+                      <div
+                        key={mod.layer}
+                        className="rounded-xl border border-[#F5F3EE]/10 bg-[#07090C] p-4"
+                      >
+                        <p className="text-sm font-semibold text-[#F5F3EE]">{mod.layer}</p>
+                        <p className="mt-1 text-sm leading-relaxed text-[#A7B0BD]">{mod.detail}</p>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
 
-              <div>
-                <h4 className="flex items-center gap-2 font-mono text-xs tracking-wider text-emerald-300 uppercase">
-                  <Shield className="h-3.5 w-3.5" />
-                  Verified Engineering Deliverables
-                </h4>
-                <ul className="mt-3 space-y-2">
-                  {selectedProject.engineeringHighlights.map((item, idx) => (
-                    <li key={idx} className="flex items-start gap-2.5 text-sm text-[#CBD2DC]">
-                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+                <div>
+                  <h4 className="flex items-center gap-2 font-mono text-xs tracking-wider text-emerald-300 uppercase">
+                    <Shield className="h-3.5 w-3.5" />
+                    Verified Engineering Deliverables
+                  </h4>
+                  <ul className="mt-3 space-y-2">
+                    {selectedProject.engineeringHighlights.map((item, idx) => (
+                      <li key={idx} className="flex items-start gap-2.5 text-sm text-[#CBD2DC]">
+                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
 
-              <div>
-                <h4 className="flex items-center gap-2 font-mono text-xs tracking-wider text-[#98A0AD] uppercase">
-                  <Database className="h-3.5 w-3.5" />
-                  Production Stack
-                </h4>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {selectedProject.stack.map((tech) => (
-                    <span
-                      key={tech}
-                      className="rounded-lg border border-emerald-400/25 bg-emerald-500/10 px-3 py-1 font-mono text-xs text-emerald-200"
-                    >
-                      {tech}
-                    </span>
-                  ))}
+                <div>
+                  <h4 className="flex items-center gap-2 font-mono text-xs tracking-wider text-[#98A0AD] uppercase">
+                    <Database className="h-3.5 w-3.5" />
+                    Production Stack
+                  </h4>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {selectedProject.stack.map((tech) => (
+                      <span
+                        key={tech}
+                        className="rounded-lg border border-emerald-400/25 bg-emerald-500/10 px-3 py-1 font-mono text-xs text-emerald-200"
+                      >
+                        {tech}
+                      </span>
+                    ))}
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </section>
   );
 };

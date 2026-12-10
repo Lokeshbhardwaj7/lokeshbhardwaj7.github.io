@@ -57,8 +57,6 @@ export const PROFILE = {
   perfMetric: '30%',
   perfDescription: 'Faster Page Loads & Core Web Vitals Impact',
   email: 'lokeshbhardwajlj@gmail.com',
-  phone: '+91 63521 72157',
-  whatsappUrl: 'https://wa.me/916352172157',
   linkedinUrl: 'https://www.linkedin.com/in/bhardwaj-lokesh-5a412011b',
   headshotPath: '/lokesh-bhardwaj.jpg',
   languages: ['English', 'Hindi', 'Gujarati'],
@@ -133,34 +131,35 @@ export const PROJECTS: ProjectItem[] = [
     id: 'envesthub',
     index: '02',
     title: 'EnvestHub',
-    period: 'March 2024 – Present',
+    period: 'March 2024 – Aug 2025',
     companyContext: 'Fund Management & Document Insights SaaS',
-    tagline: 'Dynamic JSON schema-driven SaaS architecture for complex financial & fund workflows.',
+    tagline: 'Dynamic JSON schema-driven SaaS architecture & AI document assistant.',
     summary:
-      'Architected scalable React.js interfaces for a fund management and document insights SaaS platform featuring dynamic JSON schema-driven section rendering and clean REST API integration.',
-    stack: ['React.js', 'Node.js', 'Dynamic JSON Schemas', 'REST APIs', 'TypeScript'],
+      'Architected scalable React.js interfaces for a fund management and document insights SaaS platform featuring dynamic JSON schema-driven rendering, database-backed document storage, and an integrated AI chatbot for document Q&A, uploads, and live record updates.',
+    stack: ['React.js', 'Node.js', 'Dynamic JSON Schemas', 'AI Chatbot', 'REST APIs', 'TypeScript'],
     engineeringHighlights: [
-      'Dynamic JSON schema-driven section engine adapting forms, insights, and fund modules without hardcoding repetitive views',
-      'Clean document insights presentation tailored for high-stakes financial clarity and rapid review',
-      'End-to-end React.js + Node.js REST data pipelines built for long-term extensibility',
+      'Dynamic JSON schema-driven section engine persisting structured fund document data in the database and rendering insights dynamically in the UI',
+      'Integrated an interactive AI chatbot grounded in stored document records so users can query fund details in natural language',
+      'Enabled direct conversational workflows inside the AI chatbot to upload new documents or update stored document fields seamlessly',
+      'End-to-end React.js + Node.js REST data pipelines built for financial clarity and long-term extensibility',
     ],
     architectureModules: [
       {
         layer: 'JSON Schema Renderer',
-        detail: 'Declarative section factory translating backend schema configs into validated, responsive UI modules.',
+        detail: 'Declarative section factory translating stored JSON schema payloads into validated, responsive React UI modules.',
       },
       {
-        layer: 'Document Insights Surface',
-        detail: 'Structured fund document exploration with clear hierarchy, rapid scanning, and predictable state updates.',
+        layer: 'AI Document Assistant',
+        detail: 'Conversational chatbot connected to database-persisted document records for instant Q&A, guided uploads, and record updates.',
       },
       {
         layer: 'REST API Integration',
-        detail: 'Modular React data layer communicating seamlessly with Node.js fund management services.',
+        detail: 'Modular React data layer synchronized with Node.js fund management and document storage services.',
       },
     ],
     verifiedSpecs: [
       { label: 'Domain', value: 'FinTech / Fund SaaS' },
-      { label: 'UI Pattern', value: 'Schema-Driven UI' },
+      { label: 'UI + AI', value: 'Schema UI + Chatbot' },
       { label: 'Runtime', value: 'React + Node.js' },
     ],
     accentColor: 'champagne',
@@ -240,7 +239,7 @@ export const TIMELINE: TimelineEntry[] = [
     organization: 'Silver Oak University',
     location: 'Ahmedabad, India',
     highlights: [
-      'Postgraduate specialization in software engineering, modern application architecture, and database systems.',
+      'Postgraduate degree in computer applications focused on software development, modern application architecture, and database systems.',
     ],
   },
   {
@@ -251,7 +250,7 @@ export const TIMELINE: TimelineEntry[] = [
     organization: 'L.J. College of Computer Applications',
     location: 'Ahmedabad, India',
     highlights: [
-      'Undergraduate foundation in computer science, algorithms, web technologies, and object-oriented systems.',
+      'Undergraduate degree in computer applications covering programming fundamentals, web technologies, data structures, and object-oriented systems.',
     ],
   },
 ];
