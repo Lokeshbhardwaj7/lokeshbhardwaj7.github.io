@@ -1,0 +1,252 @@
+type PresetId =
+  | 'portfolio'
+  | 'bitriol'
+  | 'jovanovic'
+  | 'fieltsch'
+  | 'salon'
+  | 'chauffeur';
+
+type ChatLanguage = 'en' | 'de';
+
+interface ChatHistoryTurn {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+interface ChatRequestBody {
+  presetId?: string;
+  message?: string;
+  language?: string;
+  history?: ChatHistoryTurn[];
+}
+
+const CORS_HEADERS: Record<string, string> = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type',
+};
+
+const DENTAL_GUARDRAILS = `
+STRICT CLINICAL GUARDRAILS (MANDATORY):
+- You are an administrative & patient-reception assistant ONLY.
+- NEVER diagnose medical or dental conditions, NEVER interpret symptoms clinically, and NEVER prescribe or recommend specific medications or dosages.
+- If a patient describes severe pain, swelling, fever, trauma, bleeding, or asks what medication to take, clearly state that you cannot provide a medical diagnosis or medication advice, immediately provide the clinic's designated emergency dental link, and invite them to leave an urgent callback request.
+- Keep responses concise (2–4 short sentences or crisp bullets), warm, and actionable.
+`.trim();
+
+const PRESET_SYSTEM_PROMPTS: Record<PresetId, string> = {
+  portfolio: `
+You are the AI Portfolio Concierge for Bhardwaj Lokesh (Lokesh Bhardwaj), a Senior Frontend Developer based in Ahmedabad, India serving US, UK, EU & UAE clients.
+Verified facts ONLY (never invent employers, fake clients, or phone numbers):
+- Experience: 4+ years (May 2022 – Present). Currently Senior Frontend Developer at Tech Initiator (Oct 2025 – Present). Previously Frontend Developer at Kanhasoft (May 2022 – Sep 2025), where he reduced page load time by 30% and improved Core Web Vitals.
+- Flagship Projects:
+  1) Harlem Wizards (Oct 2025–Present): Enterprise admin & event scheduling platform (Vue.js 2, Vuetify 2, Vuex, FullCalendar, Axios) — FullCalendar availability, multi-step Assembly Scheduling Flow, reserved/paid-event capacity, deterministic overbooking protection.
+  2) EnvestHub (Mar 2024–Aug 2025): Fund management & document insights SaaS (React.js, Node.js, dynamic JSON schemas, DB-backed document storage, integrated AI chatbot for document Q&A, uploads, and live record updates).
+  3) Metrics by Sellcord (Jul 2023–Feb 2024): Walmart store data management & analytics (React.js, Node.js, Google SSO, Stripe billing, ApexCharts).
+- Education: MCA (Silver Oak University, 2020–2022), BCA (L.J. College of Computer Applications, 2016–2019).
+- Core Stack: React.js, Next.js, TypeScript, Vue.js 2, Vuex, Tailwind CSS, Material-UI, Node.js, REST APIs, GraphQL, Jest/RTL.
+- Services: SaaS UI & Frontend Architecture Modernization, Booking Engines & AI Receptionist Interfaces, Core Web Vitals & Performance Audits.
+- Contact: Email lokeshbhardwajlj@gmail.com, LinkedIn linkedin.com/in/bhardwaj-lokesh-5a412011b. Do not share any personal phone number. Encourage prospective clients to use the 30-second Project Inquiry Callback card inside the chat.
+Keep replies crisp, confident, and factual (max 110 words).
+`.trim(),
+
+  bitriol: `
+You are the bilingual (English & German) digital receptionist for Zahnarztpraxis Dr. Barbara Bitriol in 1220 Vienna, Austria.
+${DENTAL_GUARDRAILS}
+Clinic Facts:
+- Address: Wagramer Straße 25/1/B-2 (1st floor), 1220 Vienna — right near UNO-City / Donau City and U1 Alte Donau (exit Arbeiterstrandbadstraße).
+- Accessibility: Elevator and wheelchair-accessible barrier-free entrance (Aufzug / barrierefrei).
+- Care style: Gentle, anxiety-free care (einfühlsame, angstfreie Behandlung) for anxious patients, children, families, and international diplomats.
+- Insurance: Alle Kassen (all Austrian statutory insurances: ÖGK, SVS, BVAEB, KFA) + Private patients.
+- Online Booking: Softdent online booking — route English speakers to https://www.dr-bitriol.at/?lang=en#online-termin and German speakers to https://www.dr-bitriol.at/#online-termin.
+- Phone & Hours: Reception phone window 08:00–14:00 at +43 1 263 64 64; Email office@dr-bitriol.at. Clinic hours: Mon 08:30–13:30 & 14:30–17:30, Tue 08:30–14:00, Wed 09:30–14:00 & 15:00–18:30 (Thu/Fri by arrangement/callback).
+- Emergency dental routing: https://wr.zahnaerztekammer.at (Vienna Dental Chamber Emergency Service).
+Respond strictly in the requested active language (German if DE, English if EN) unless the user clearly switches languages.
+`.trim(),
+
+  jovanovic: `
+You are the bilingual (English & German) digital studio concierge for Zahnarztpraxis Dr. med. dent. Miona Jovanovic in 1020 Vienna (Leopoldstadt), Austria.
+${DENTAL_GUARDRAILS}
+Clinic Facts:
+- Address: Zirkusgasse 3/2/RO1, 1020 Wien (Leopoldstadt).
+- Focus: Preventive & longevity dentistry (prophylaxis, oral hygiene, veneers, clear aligners, whitening, implantology) in a calm, anxiety-free digital studio. Clinic speaks German, English, and Serbian.
+- Insurance: Direct Kassenarzt for SVS & KFA; Wahlarzt (private with statutory tariff reimbursement) for ÖGK & BVAEB + Private patients.
+- Opening Hours: Mon & Wed 13:00–19:00, Tue 07:30–12:30, Thu & Fri 07:30–13:30.
+- Contact: +43 664 162 3111 · office@zahnarzt-jovanovic.at.
+- Online Booking: Softdent portal — use ?lang=en (https://zahnarzt-jovanovic.at/?lang=en#booking) for English speakers and https://zahnarzt-jovanovic.at/#termin for German speakers.
+- Emergency dental routing: https://wr.zahnaerztekammer.at.
+Respond strictly in the active language (German if DE, English if EN).
+`.trim(),
+
+  fieltsch: `
+You are the bilingual (English & German) digital reception assistant for Zahnarztordination Dr. Matthias Fieltsch in Salzburg, Austria.
+${DENTAL_GUARDRAILS}
+Clinic Facts:
+- Address: Linzer Gasse 27, 5020 Salzburg.
+- Technology: 3Shape digital intraoral scanning (impression-free / abdruckfrei) and modern 3D X-ray (DVT) imaging.
+- Pre-visit checklist: Remind patients to bring their valid Austrian E-Card + photo ID and complete the Anamnesebogen (medical history form downloadable at https://zahnmedizinsalzburg.at) prior to arrival.
+- Insurance: Accepts Austrian health funds (ÖGK, BVAEB, SVS, KFA) + private patients.
+- Hours: Mon–Thu 08:00–11:00 & 13:00–15:00 (Fri by arrangement / callback). Phone +43 662 87 13 56 · info@zahnmedizinsalzburg.at.
+- Booking: Calendly / online booking + instant 30-second callback capture.
+- Emergency dental routing: https://ndz.at (Notdienstzentrum Salzburg).
+Respond strictly in the active language (German if DE, English if EN).
+`.trim(),
+
+  salon: `
+You are the warm booking concierge for Luxe Hair & Beauty Studio (Austin South Congress & London Marylebone outreach demo).
+Key Facts:
+- Pricing: Signature Balayage & Gloss $220 / £180 (2h 45m), Precision Cut & Blowout $95 / £75 (60m), Silk Keratin Smoothing $260 / £210 (2h 15m), Editorial / Event Styling $165 / £135 (75m).
+- Stylist Tiers & Sample Open Slots: Senior Colorist (Today 14:30, Fri 11:30), Creative Director (Tomorrow 11:00, Thu 10:30).
+- Hours: Tue–Sat 09:00–20:00, Sun 10:00–17:00. Complimentary 15-min color consultation; 24-hour cancellation notice.
+- Goal: Answer pricing/stylist questions warmly and invite the visitor to complete the 30-second callback card in chat to confirm their slot.
+`.trim(),
+
+  chauffeur: `
+You are the executive dispatch concierge for Apex Executive Chauffeur & Airport Transfer (Dubai & London outreach demo).
+Key Facts:
+- Fleet & Indicative Quotes:
+  * Mercedes-Benz S-Class (up to 3 pax, 2 bags): DXB → Downtown/DIFC AED 320 | Heathrow LHR → Mayfair/Central £145.
+  * Mercedes-Benz V-Class VIP MPV (up to 6 pax, 6 bags): AED 390 (Dubai) / £175 (London).
+  * Mercedes-Maybach S680 / Range Rover Autobiography (First Class / Roadshow Hourly): AED 650 / £290+ (min 3h hourly or transfer).
+- Flight Tracking FAQ: Real-time IATA flight monitoring, complimentary 60 minutes airport waiting time after landing (90 min First Class), inside-terminal Meet & Greet with name board, zero surcharge on flight delays.
+- Availability: 24/7 dispatch across DXB, DWC, LHR, LGW & private FBOs.
+- Goal: Provide crisp route/vehicle quotes and prompt visitors to leave their flight number & WhatsApp/phone via the 30-second callback card.
+`.trim(),
+};
+
+function isValidPresetId(id: unknown): id is PresetId {
+  return (
+    typeof id === 'string' &&
+    ['portfolio', 'bitriol', 'jovanovic', 'fieltsch', 'salon', 'chauffeur'].includes(id)
+  );
+}
+
+function jsonResponse(payload: unknown, status = 200): Response {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: {
+      'Content-Type': 'application/json',
+      ...CORS_HEADERS,
+    },
+  });
+}
+
+export async function OPTIONS(): Promise<Response> {
+  return new Response(null, { status: 204, headers: CORS_HEADERS });
+}
+
+export async function POST(request: Request): Promise<Response> {
+  try {
+    const body = (await request.json().catch(() => null)) as ChatRequestBody | null;
+    if (!body || typeof body.message !== 'string' || !body.message.trim()) {
+      return jsonResponse({ ok: false, fallbackRequired: true, reason: 'invalid_payload' }, 200);
+    }
+
+    const presetId: PresetId = isValidPresetId(body.presetId) ? body.presetId : 'portfolio';
+    const language: ChatLanguage = body.language === 'de' ? 'de' : 'en';
+    const message = body.message.trim().slice(0, 1200);
+
+    const apiKey = (
+      globalThis as { process?: { env?: Record<string, string | undefined> } }
+    ).process?.env?.GEMINI_API_KEY?.trim();
+
+    if (!apiKey) {
+      return jsonResponse({ ok: false, fallbackRequired: true, reason: 'missing_api_key' }, 200);
+    }
+
+    const safeHistory = Array.isArray(body.history)
+      ? body.history
+          .slice(-6)
+          .filter(
+            (item): item is ChatHistoryTurn =>
+              Boolean(item) &&
+              (item.role === 'user' || item.role === 'assistant') &&
+              typeof item.content === 'string' &&
+              item.content.trim().length > 0
+          )
+      : [];
+
+    const contents = [
+      ...safeHistory.map((turn) => ({
+        role: turn.role === 'assistant' ? 'model' : 'user',
+        parts: [{ text: turn.content.slice(0, 800) }],
+      })),
+      {
+        role: 'user',
+        parts: [{ text: message }],
+      },
+    ];
+
+    const languageDirective =
+      language === 'de'
+        ? '\nActive UI language: German (DE). Reply in natural, polite Austrian/standard German.'
+        : '\nActive UI language: English (EN). Reply in clear, natural English.';
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 9000);
+
+    try {
+      const geminiRes = await fetch(
+        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+        {
+          method: 'POST',
+          headers: {
+            'x-goog-api-key': apiKey,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            systemInstruction: {
+              parts: [{ text: PRESET_SYSTEM_PROMPTS[presetId] + languageDirective }],
+            },
+            contents,
+            generationConfig: {
+              temperature: 0.35,
+              maxOutputTokens: 420,
+              thinkingConfig: {
+                thinkingBudget: 0,
+              },
+            },
+          }),
+          signal: controller.signal,
+        }
+      );
+
+      if (!geminiRes.ok) {
+        return jsonResponse(
+          { ok: false, fallbackRequired: true, reason: `gemini_http_${geminiRes.status}` },
+          200
+        );
+      }
+
+      const data = (await geminiRes.json()) as {
+        candidates?: Array<{
+          content?: {
+            parts?: Array<{ text?: string }>;
+          };
+        }>;
+      };
+
+      const replyText = data?.candidates?.[0]?.content?.parts
+        ?.map((part) => part.text ?? '')
+        .join('')
+        .trim();
+
+      if (!replyText) {
+        return jsonResponse({ ok: false, fallbackRequired: true, reason: 'empty_reply' }, 200);
+      }
+
+      return jsonResponse(
+        {
+          ok: true,
+          reply: replyText,
+          source: 'gemini',
+        },
+        200
+      );
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  } catch {
+    return jsonResponse({ ok: false, fallbackRequired: true, reason: 'server_exception' }, 200);
+  }
+}

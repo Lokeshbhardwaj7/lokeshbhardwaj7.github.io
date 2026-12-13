@@ -12,14 +12,48 @@ import { ContactSection } from './components/ContactSection';
 import { Footer } from './components/Footer';
 import { MagneticCursor } from './components/Magnetic';
 import { AIChatSlot } from './components/ai/AIChatSlot';
+import { DemoStudio } from './components/ai/DemoStudio';
+import {
+  ChatLanguage,
+  PresetId,
+  resolveDemoPresetFromSearch,
+} from './data/chatbotPresets';
 
 gsap.registerPlugin(ScrollTrigger);
+
+function readStudioRouteState(): {
+  preset: PresetId | null;
+  lang?: ChatLanguage;
+  embed: boolean;
+} {
+  if (typeof window === 'undefined') {
+    return { preset: null, embed: false };
+  }
+  const params = new URLSearchParams(window.location.search);
+  const preset = resolveDemoPresetFromSearch(window.location.search);
+  const rawLang = params.get('lang')?.trim().toLowerCase();
+  const lang: ChatLanguage | undefined =
+    rawLang === 'de' ? 'de' : rawLang === 'en' ? 'en' : undefined;
+  const embed = params.get('embed') === '1';
+  return { preset, lang, embed };
+}
 
 export const App: React.FC = () => {
   const lenisRef = useRef<Lenis | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [routeState, setRouteState] = useState(readStudioRouteState);
 
   useEffect(() => {
+    const handlePopState = () => {
+      setRouteState(readStudioRouteState());
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  useEffect(() => {
+    if (routeState.preset) return;
+
     const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     const lenis = new Lenis({
@@ -49,7 +83,7 @@ export const App: React.FC = () => {
       lenis.destroy();
       lenisRef.current = null;
     };
-  }, []);
+  }, [routeState.preset]);
 
   useEffect(() => {
     const lenis = lenisRef.current;
@@ -71,6 +105,40 @@ export const App: React.FC = () => {
     }
   }, []);
 
+  const openDemoStudio = useCallback((presetId: PresetId = 'bitriol') => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('demo', presetId);
+    url.searchParams.delete('embed');
+    window.history.pushState({}, '', `${url.pathname}${url.search}`);
+    setRouteState({ preset: presetId, embed: false });
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
+  const exitDemoStudio = useCallback(() => {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('demo');
+    url.searchParams.delete('lang');
+    url.searchParams.delete('embed');
+    window.history.pushState({}, '', `${url.pathname}${url.search}`);
+    setRouteState({ preset: null, embed: false });
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
+  if (routeState.preset) {
+    return (
+      <div className="relative min-h-screen bg-[#060709] text-[#F5F3EE] selection:bg-emerald-500/30 selection:text-emerald-200">
+        {!routeState.embed && <MagneticCursor />}
+        <DemoStudio
+          activePreset={routeState.preset}
+          initialLang={routeState.lang}
+          embedMode={routeState.embed}
+          onSelectPreset={openDemoStudio}
+          onExitStudio={exitDemoStudio}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="relative min-h-screen bg-[#060709] text-[#F5F3EE] selection:bg-emerald-500/30 selection:text-emerald-200">
       {/* Subtle architectural film grain */}
@@ -85,15 +153,18 @@ export const App: React.FC = () => {
         <Hero onNavigate={handleNavigate} />
         <BentoSection />
         <CaseStudies onModalToggle={setModalOpen} />
-        <ServicesSection onNavigate={handleNavigate} />
+        <ServicesSection
+          onNavigate={handleNavigate}
+          onOpenDemoStudio={() => openDemoStudio('bitriol')}
+        />
         <ExperienceTimeline />
         <ContactSection />
       </main>
 
       <Footer onNavigate={handleNavigate} />
 
-      {/* Clean modular mount point ready for interactive AI Chatbot integration */}
-      <AIChatSlot />
+      {/* Floating Portfolio AI Assistant + Live Client Demo Studio Launcher */}
+      <AIChatSlot onOpenDemoStudio={openDemoStudio} />
     </div>
   );
 };

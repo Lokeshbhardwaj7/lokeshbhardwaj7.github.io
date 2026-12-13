@@ -63,6 +63,15 @@
   background: rgba(52, 211, 153, 0.45);
 }
 
+/* Sleek hidden scrollbar for horizontal pill strips */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Reduced motion guard */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

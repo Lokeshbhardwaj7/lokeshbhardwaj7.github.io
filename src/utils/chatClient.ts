@@ -1,0 +1,343 @@
+import {
+  CHATBOT_PRESETS,
+  ChatLanguage,
+  LeadRecord,
+  PresetId,
+} from '../data/chatbotPresets';
+import {
+  AssistantLink,
+  ChatAssistantReply,
+  getFallbackReply,
+} from './chatbotFallback';
+
+export interface HistoryTurn {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface SendChatPayload {
+  presetId: PresetId;
+  message: string;
+  language: ChatLanguage;
+  history: HistoryTurn[];
+}
+
+export interface SubmitLeadPayload {
+  presetId: PresetId;
+  name: string;
+  phone: string;
+  inquiry: string;
+  preferredLang: ChatLanguage;
+  priority?: LeadRecord['priority'];
+  extraContext?: string;
+}
+
+const LEADS_STORAGE_KEY = 'lokesh_ai_leads_v1';
+const LEAD_STATUS_STORAGE_KEY = 'lokesh_ai_lead_status_v1';
+export const LEADS_UPDATED_EVENT = 'lokesh-ai-leads-updated';
+
+let staticHostDetected = false;
+
+function isStaticGitHubPagesHost(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.location.hostname.toLowerCase().endsWith('github.io');
+}
+
+function buildContextualLinks(
+  presetId: PresetId,
+  userMessage: string,
+  replyText: string,
+  lang: ChatLanguage
+): { links: AssistantLink[]; openCallbackForm: boolean } {
+  const preset = CHATBOT_PRESETS[presetId];
+  const combined = `${userMessage} ${replyText}`.toLowerCase();
+  const links: AssistantLink[] = [];
+
+  const mentionsEmergency =
+    combined.includes('emergency') ||
+    combined.includes('notfall') ||
+    combined.includes('notdienst') ||
+    combined.includes('zahnaerztekammer') ||
+    combined.includes('ndz.at') ||
+    combined.includes('pain') ||
+    combined.includes('schmerz');
+
+  const mentionsBooking =
+    combined.includes('book') ||
+    combined.includes('termin') ||
+    combined.includes('softdent') ||
+    combined.includes('calendly') ||
+    combined.includes('appointment') ||
+    combined.includes('lang=en');
+
+  const mentionsCallback =
+    combined.includes('callback') ||
+    combined.includes('rückruf') ||
+    combined.includes('30-second') ||
+    combined.includes('30s') ||
+    combined.includes('whatsapp') ||
+    combined.includes('contact');
+
+  if (
+    preset.bookingUrl &&
+    preset.bookingUrl.en !== '#quick-callback' &&
+    (mentionsBooking || preset.category === 'dental')
+  ) {
+    links.push({
+      label: preset.bookingUrl.label[lang],
+      url: lang === 'de' ? preset.bookingUrl.de : preset.bookingUrl.en,
+    });
+  }
+
+  if (preset.emergencyUrl && mentionsEmergency) {
+    links.push({
+      label: preset.emergencyUrl.label[lang],
+      url: preset.emergencyUrl.url,
+    });
+  }
+
+  return {
+    links,
+    openCallbackForm: mentionsCallback || mentionsEmergency,
+  };
+}
+
+export async function sendChatMessage(
+  payload: SendChatPayload
+): Promise<ChatAssistantReply> {
+  const { presetId, message, language, history } = payload;
+
+  if (staticHostDetected || isStaticGitHubPagesHost()) {
+    return getFallbackReply(presetId, message, language);
+  }
+
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 9500);
+
+  try {
+    const response = await fetch('/api/chat', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        presetId,
+        message,
+        language,
+        history,
+      }),
+      signal: controller.signal,
+    });
+
+    if (response.status === 404 || response.status === 405) {
+      staticHostDetected = true;
+      return getFallbackReply(presetId, message, language);
+    }
+
+    const contentType = response.headers.get('content-type') || '';
+    if (!response.ok || !contentType.includes('application/json')) {
+      return getFallbackReply(presetId, message, language);
+    }
+
+    const data = (await response.json()) as {
+      ok?: boolean;
+      reply?: string;
+      fallbackRequired?: boolean;
+    };
+
+    if (!data?.ok || !data.reply || data.fallbackRequired) {
+      return getFallbackReply(presetId, message, language);
+    }
+
+    const enrichment = buildContextualLinks(
+      presetId,
+      message,
+      data.reply,
+      language
+    );
+
+    return {
+      text: data.reply,
+      source: 'gemini',
+      links: enrichment.links,
+      openCallbackForm: enrichment.openCallbackForm,
+    };
+  } catch {
+    return getFallbackReply(presetId, message, language);
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
+}
+
+function readStoredLeads(): LeadRecord[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(LEADS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as LeadRecord[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function readStatusOverrides(): Record<string, LeadRecord['status']> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(LEAD_STATUS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object'
+      ? (parsed as Record<string, LeadRecord['status']>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+export function getLeadsForPreset(presetId: PresetId): LeadRecord[] {
+  const stored = readStoredLeads().filter((lead) => lead.presetId === presetId);
+  const seeded = CHATBOT_PRESETS[presetId].sampleMorningDigest;
+  const overrides = readStatusOverrides();
+
+  return [...stored, ...seeded].map((lead) => ({
+    ...lead,
+    status: overrides[lead.id] ?? lead.status,
+  }));
+}
+
+export function getAllLiveLeadCount(presetId: PresetId): number {
+  return getLeadsForPreset(presetId).filter((l) => l.status !== 'completed').length;
+}
+
+export function updateLeadStatus(
+  leadId: string,
+  status: LeadRecord['status']
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const overrides = readStatusOverrides();
+    overrides[leadId] = status;
+    window.localStorage.setItem(
+      LEAD_STATUS_STORAGE_KEY,
+      JSON.stringify(overrides)
+    );
+    window.dispatchEvent(new CustomEvent(LEADS_UPDATED_EVENT));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function clearCapturedLeadsForPreset(presetId: PresetId): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const remaining = readStoredLeads().filter(
+      (lead) => lead.presetId !== presetId
+    );
+    window.localStorage.setItem(LEADS_STORAGE_KEY, JSON.stringify(remaining));
+    const overrides = readStatusOverrides();
+    for (const seed of CHATBOT_PRESETS[presetId].sampleMorningDigest) {
+      delete overrides[seed.id];
+    }
+    window.localStorage.setItem(
+      LEAD_STATUS_STORAGE_KEY,
+      JSON.stringify(overrides)
+    );
+    window.dispatchEvent(new CustomEvent(LEADS_UPDATED_EVENT));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function inferPriority(
+  inquiry: string,
+  explicit?: LeadRecord['priority']
+): LeadRecord['priority'] {
+  if (explicit) return explicit;
+  const lower = inquiry.toLowerCase();
+  if (
+    lower.includes('pain') ||
+    lower.includes('urgent') ||
+    lower.includes('schmerz') ||
+    lower.includes('notfall') ||
+    lower.includes('akut') ||
+    lower.includes('today')
+  ) {
+    return 'urgent';
+  }
+  if (
+    lower.includes('book') ||
+    lower.includes('termin') ||
+    lower.includes('slot') ||
+    lower.includes('flight') ||
+    lower.includes('pickup') ||
+    lower.includes('quote')
+  ) {
+    return 'booking';
+  }
+  return 'inquiry';
+}
+
+export async function submitLeadCallback(
+  payload: SubmitLeadPayload
+): Promise<{ lead: LeadRecord; webhookSent: boolean }> {
+  const now = new Date();
+  const formattedTime = now.toLocaleTimeString('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+
+  const lead: LeadRecord = {
+    id: `lead-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    presetId: payload.presetId,
+    name: payload.name.trim(),
+    phone: payload.phone.trim(),
+    inquiry: payload.inquiry.trim(),
+    preferredLang: payload.preferredLang,
+    timestamp: `${formattedTime} (Live)`,
+    isoTime: now.toISOString(),
+    priority: inferPriority(payload.inquiry, payload.priority),
+    status: 'new',
+    source: 'live-visitor',
+    extraContext:
+      payload.extraContext ||
+      `${CHATBOT_PRESETS[payload.presetId].shortLabel} · Captured in Chat`,
+  };
+
+  if (typeof window !== 'undefined') {
+    try {
+      const existing = readStoredLeads();
+      const updated = [lead, ...existing].slice(0, 60);
+      window.localStorage.setItem(LEADS_STORAGE_KEY, JSON.stringify(updated));
+      window.dispatchEvent(new CustomEvent(LEADS_UPDATED_EVENT));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  let webhookSent = false;
+  const webhookUrl = (
+    import.meta.env?.VITE_LEAD_WEBHOOK_URL as string | undefined
+  )?.trim();
+
+  if (webhookUrl) {
+    try {
+      await fetch(webhookUrl, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: {
+          'Content-Type': 'text/plain;charset=utf-8',
+        },
+        body: JSON.stringify({
+          ...lead,
+          businessName: CHATBOT_PRESETS[payload.presetId].businessName,
+        }),
+      });
+      webhookSent = true;
+    } catch {
+      webhookSent = false;
+    }
+  }
+
+  return { lead, webhookSent };
+}
