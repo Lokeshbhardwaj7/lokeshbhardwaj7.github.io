@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
@@ -12,12 +12,15 @@ import { ContactSection } from './components/ContactSection';
 import { Footer } from './components/Footer';
 import { MagneticCursor } from './components/Magnetic';
 import { AIChatSlot } from './components/ai/AIChatSlot';
-import { DemoStudio } from './components/ai/DemoStudio';
 import {
   ChatLanguage,
   PresetId,
   resolveDemoPresetFromSearch,
 } from './data/chatbotPresets';
+
+const DemoStudio = React.lazy(() =>
+  import('./components/ai/DemoStudio').then((m) => ({ default: m.DemoStudio }))
+);
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -139,15 +142,23 @@ export const App: React.FC = () => {
     return (
       <div className="relative min-h-screen bg-[#060709] text-[#F5F3EE] selection:bg-emerald-500/30 selection:text-emerald-200">
         {!routeState.embed && <MagneticCursor />}
-        <DemoStudio
-          activePreset={routeState.preset}
-          initialLang={routeState.lang}
-          embedMode={routeState.embed}
-          urlKey={routeState.urlKey}
-          initialStudioMode={routeState.studioMode}
-          onSelectPreset={openDemoStudio}
-          onExitStudio={exitDemoStudio}
-        />
+        <Suspense
+          fallback={
+            <div className="flex min-h-screen items-center justify-center bg-[#060709] font-mono text-xs text-emerald-300">
+              Loading AI Studio...
+            </div>
+          }
+        >
+          <DemoStudio
+            activePreset={routeState.preset}
+            initialLang={routeState.lang}
+            embedMode={routeState.embed}
+            urlKey={routeState.urlKey}
+            initialStudioMode={routeState.studioMode}
+            onSelectPreset={openDemoStudio}
+            onExitStudio={exitDemoStudio}
+          />
+        </Suspense>
       </div>
     );
   }

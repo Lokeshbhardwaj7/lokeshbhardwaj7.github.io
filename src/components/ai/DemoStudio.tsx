@@ -10,6 +10,7 @@ import {
   Code2,
   Copy,
   ExternalLink,
+  KeyRound,
   Layers,
   Lock,
   Mail,
@@ -28,14 +29,16 @@ import {
 } from '../../data/chatbotPresets';
 import {
   clearStoredDemoAccessKey,
+  DemoSessionAuth,
   getAllLiveLeadCount,
-  getStoredDemoAccessKey,
+  getAuthorizedSessionForPreset,
   LEADS_UPDATED_EVENT,
   verifyDemoAccessKey,
 } from '../../utils/chatClient';
 import { ChatConversationPanel } from './ChatConversationPanel';
 import { DemoAccessGate } from './DemoAccessGate';
 import { EmbedSnippetModal } from './EmbedSnippetModal';
+import { OwnerInviteModal } from './OwnerInviteModal';
 import { StaffMorningDigest } from './StaffMorningDigest';
 
 interface DemoStudioProps {
@@ -62,18 +65,21 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
   const preset = CHATBOT_PRESETS[activePreset];
   const requiresLock = activePreset !== 'portfolio';
 
-  const [verifiedKey, setVerifiedKey] = useState<string>(() =>
-    getStoredDemoAccessKey()
-  );
-  const [isUnlocked, setIsUnlocked] = useState<boolean>(
-    () => !requiresLock || Boolean(getStoredDemoAccessKey())
+  const [sessionAuth, setSessionAuth] = useState<DemoSessionAuth | null>(() =>
+    getAuthorizedSessionForPreset(activePreset)
   );
   const [checkingKey, setCheckingKey] = useState<boolean>(
-    () => requiresLock && Boolean(urlKey) && !getStoredDemoAccessKey()
+    () => requiresLock && Boolean(urlKey)
   );
   const [showOwnerSwitcher, setShowOwnerSwitcher] = useState<boolean>(
-    () => initialStudioMode || activePreset === 'portfolio'
+    () => initialStudioMode
   );
+  const [ownerInviteModalOpen, setOwnerInviteModalOpen] = useState(false);
+
+  const isOwner =
+    sessionAuth?.role === 'owner' && sessionAuth.allowedPreset === '*';
+  const isUnlocked = !requiresLock || Boolean(sessionAuth);
+  const verifiedKey = sessionAuth?.key || '';
 
   const [language, setLanguage] = useState<ChatLanguage>(
     initialLang ?? preset.defaultLanguage
@@ -94,38 +100,31 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
   // Chauffeur quick route/vehicle state
   const [selectedRouteId, setSelectedRouteId] = useState<string>('dxb-sclass');
 
-  // Verify URL ?key=... or existing session key for private client demos
+  // Verify URL ?key=... or existing scoped session auth for activePreset
   useEffect(() => {
-    if (!requiresLock) {
-      setIsUnlocked(true);
-      setCheckingKey(false);
-      return;
-    }
-
-    const candidate = urlKey || getStoredDemoAccessKey();
-    if (!candidate) {
-      setIsUnlocked(false);
+    const existing = getAuthorizedSessionForPreset(activePreset);
+    if (!urlKey) {
+      setSessionAuth(existing);
       setCheckingKey(false);
       return;
     }
 
     let cancelled = false;
     setCheckingKey(true);
-    void verifyDemoAccessKey(candidate).then((ok) => {
+    void verifyDemoAccessKey(urlKey, activePreset).then((auth) => {
       if (cancelled) return;
-      if (ok) {
-        setVerifiedKey(candidate);
-        setIsUnlocked(true);
-        // Strip raw ?key= from address bar cleanly once stored in sessionStorage
-        if (urlKey && typeof window !== 'undefined') {
+      if (auth) {
+        setSessionAuth(auth);
+        if (auth.role === 'owner' && initialStudioMode) {
+          setShowOwnerSwitcher(true);
+        }
+        if (typeof window !== 'undefined') {
           const cleanUrl = new URL(window.location.href);
           cleanUrl.searchParams.delete('key');
           window.history.replaceState({}, '', `${cleanUrl.pathname}${cleanUrl.search}`);
         }
       } else {
-        clearStoredDemoAccessKey();
-        setVerifiedKey('');
-        setIsUnlocked(false);
+        setSessionAuth(existing);
       }
       setCheckingKey(false);
     });
@@ -133,7 +132,7 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [activePreset, requiresLock, urlKey]);
+  }, [activePreset, initialStudioMode, urlKey]);
 
   // Reset language gracefully when changing between bilingual and EN-only presets
   useEffect(() => {
@@ -164,8 +163,12 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
   }, [activePreset, preset.pricingOrRoutes, selectedRouteId]);
 
   const handleCopyDemoLink = async () => {
-    if (typeof window === 'undefined') return;
-    const keyParam = verifiedKey ? `&key=${encodeURIComponent(verifiedKey)}` : '';
+    if (typeof window === 'undefined' || !isOwner) return;
+    const scopedToken =
+      activePreset === 'portfolio'
+        ? ''
+        : sessionAuth?.clientTokens?.[activePreset] || '';
+    const keyParam = scopedToken ? `&key=${encodeURIComponent(scopedToken)}` : '';
     const shareUrl = `${window.location.origin}${window.location.pathname}?demo=${activePreset}${keyParam}`;
     try {
       await navigator.clipboard.writeText(shareUrl);
@@ -179,10 +182,13 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
   if (requiresLock && !isUnlocked) {
     return (
       <DemoAccessGate
+        presetId={activePreset}
         checkingInitial={checkingKey}
-        onUnlocked={(key) => {
-          setVerifiedKey(key);
-          setIsUnlocked(true);
+        onUnlocked={(auth) => {
+          setSessionAuth(auth);
+          if (auth.role === 'owner') {
+            setShowOwnerSwitcher(true);
+          }
         }}
         onExitStudio={onExitStudio}
       />
@@ -291,49 +297,61 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
                 </div>
               )}
 
-              <button
-                type="button"
-                onClick={handleCopyDemoLink}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#F5F3EE]/14 bg-[#0B0D11] px-3 py-1.5 font-mono text-xs text-[#CBD2DC] transition-colors hover:border-emerald-400/45 hover:text-emerald-300"
-                title="Copy private client invite link"
-              >
-                {copiedDemoUrl ? (
-                  <>
-                    <Check className="h-3.5 w-3.5 text-emerald-400" />
-                    <span className="text-emerald-300">Private Link Copied</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">Copy Client Link</span>
-                    <span className="sm:hidden">Invite Link</span>
-                  </>
-                )}
-              </button>
+              {isOwner && (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleCopyDemoLink}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#F5F3EE]/14 bg-[#0B0D11] px-3 py-1.5 font-mono text-xs text-[#CBD2DC] transition-colors hover:border-emerald-400/45 hover:text-emerald-300"
+                    title="Copy scoped private client invite link"
+                  >
+                    {copiedDemoUrl ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-400" />
+                        <span className="text-emerald-300">Client Link Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" />
+                        <span className="hidden sm:inline">Copy Client Link</span>
+                        <span className="sm:hidden">Invite</span>
+                      </>
+                    )}
+                  </button>
 
-              {verifiedKey && (
-                <button
-                  type="button"
-                  onClick={() => setShowOwnerSwitcher((prev) => !prev)}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono text-xs transition-colors ${
-                    showOwnerSwitcher
-                      ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-300'
-                      : 'border-[#F5F3EE]/14 bg-[#0B0D11] text-[#98A0AD] hover:text-[#F5F3EE]'
-                  }`}
-                  title="Toggle Owner Vault Switcher"
-                >
-                  <Layers className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Owner Vault</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => setOwnerInviteModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#F5F3EE]/14 bg-[#0B0D11] px-3 py-1.5 font-mono text-xs text-[#D6C3A5] transition-colors hover:border-[#D6C3A5]/45"
+                    title="View all isolated client links"
+                  >
+                    <KeyRound className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">All Client Links</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowOwnerSwitcher((prev) => !prev)}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono text-xs transition-colors ${
+                      showOwnerSwitcher
+                        ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-300'
+                        : 'border-[#F5F3EE]/14 bg-[#0B0D11] text-[#98A0AD] hover:text-[#F5F3EE]'
+                    }`}
+                    title="Toggle Owner Vault Switcher"
+                  >
+                    <Layers className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Owner Vault</span>
+                  </button>
+                </>
               )}
 
-              {requiresLock && (
+              {(requiresLock || isOwner) && (
                 <button
                   type="button"
                   onClick={() => {
                     clearStoredDemoAccessKey();
-                    setVerifiedKey('');
-                    setIsUnlocked(false);
+                    setSessionAuth(null);
+                    setShowOwnerSwitcher(false);
                   }}
                   className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#F5F3EE]/14 bg-[#0B0D11] text-[#98A0AD] transition-colors hover:border-rose-400/40 hover:text-rose-300"
                   title="Lock Preview"
@@ -354,9 +372,9 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
             </div>
           </div>
 
-          {/* Industry / Client Switcher Bar (Owner Vault mode only; hidden from single-client links) */}
+          {/* Industry / Client Switcher Bar (STRICTLY Owner Vault only; never visible to clients or public) */}
           <div className="mt-3 flex flex-col gap-2.5 border-t border-[#F5F3EE]/8 pt-3 md:flex-row md:items-center md:justify-between">
-            {showOwnerSwitcher ? (
+            {isOwner && showOwnerSwitcher ? (
               <nav
                 aria-label="Client demo presets"
                 className="no-scrollbar flex gap-1.5 overflow-x-auto"
@@ -383,7 +401,11 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
             ) : (
               <div className="flex items-center gap-2 font-mono text-xs text-[#98A0AD]">
                 <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                <span>Dedicated Client Preview · {preset.businessName}</span>
+                <span>
+                  {activePreset === 'portfolio'
+                    ? `Portfolio AI Concierge · ${preset.businessName}`
+                    : `Dedicated Client Preview · ${preset.businessName}`}
+                </span>
               </div>
             )}
 
@@ -710,6 +732,14 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
         language={language}
         onClose={() => setEmbedModalOpen(false)}
       />
+
+      {isOwner && (
+        <OwnerInviteModal
+          open={ownerInviteModalOpen}
+          clientTokens={sessionAuth?.clientTokens}
+          onClose={() => setOwnerInviteModalOpen(false)}
+        />
+      )}
     </div>
   );
 };

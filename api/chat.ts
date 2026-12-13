@@ -22,6 +22,14 @@ interface ChatRequestBody {
   history?: ChatHistoryTurn[];
 }
 
+const CLIENT_PRESETS: Exclude<PresetId, 'portfolio'>[] = [
+  'bitriol',
+  'jovanovic',
+  'fieltsch',
+  'salon',
+  'chauffeur',
+];
+
 const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
@@ -53,6 +61,87 @@ function getEnv(name: string): string {
       globalThis as { process?: { env?: Record<string, string | undefined> } }
     ).process?.env?.[name]?.trim() || ''
   );
+}
+
+function timingSafeStringEqual(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const bytesA = enc.encode(a);
+  const bytesB = enc.encode(b);
+  const maxLen = Math.max(bytesA.length, bytesB.length);
+  let diff = bytesA.length ^ bytesB.length;
+  for (let i = 0; i < maxLen; i += 1) {
+    diff |= (bytesA[i] ?? 0) ^ (bytesB[i] ?? 0);
+  }
+  return diff === 0;
+}
+
+async function deriveClientToken(
+  masterSecret: string,
+  presetId: Exclude<PresetId, 'portfolio'>
+): Promise<string> {
+  const enc = new TextEncoder();
+  const cryptoKey = await crypto.subtle.importKey(
+    'raw',
+    enc.encode(masterSecret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const signature = await crypto.subtle.sign(
+    'HMAC',
+    cryptoKey,
+    enc.encode(`lokesh-demo-scope:${presetId}`)
+  );
+  const shortHex = Array.from(new Uint8Array(signature))
+    .slice(0, 6)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+  return `${presetId}-${shortHex}`;
+}
+
+async function buildAllClientTokens(
+  masterSecret: string
+): Promise<Record<Exclude<PresetId, 'portfolio'>, string>> {
+  const entries = await Promise.all(
+    CLIENT_PRESETS.map(async (presetId) => [
+      presetId,
+      await deriveClientToken(masterSecret, presetId),
+    ])
+  );
+  return Object.fromEntries(entries) as Record<
+    Exclude<PresetId, 'portfolio'>,
+    string
+  >;
+}
+
+async function authorizeAccess(
+  masterSecret: string,
+  providedKey: string,
+  targetPreset: PresetId
+): Promise<{
+  authorized: boolean;
+  role: 'owner' | 'client' | 'none';
+  allowedPreset: PresetId | '*';
+}> {
+  if (!masterSecret || !providedKey) {
+    return { authorized: false, role: 'none', allowedPreset: 'portfolio' };
+  }
+
+  if (timingSafeStringEqual(providedKey, masterSecret)) {
+    return { authorized: true, role: 'owner', allowedPreset: '*' };
+  }
+
+  if (targetPreset !== 'portfolio') {
+    const expectedClientToken = await deriveClientToken(
+      masterSecret,
+      targetPreset
+    );
+    if (timingSafeStringEqual(providedKey, expectedClientToken)) {
+      return { authorized: true, role: 'client', allowedPreset: targetPreset };
+    }
+  }
+
+  return { authorized: false, role: 'none', allowedPreset: 'portfolio' };
 }
 
 const DENTAL_GUARDRAILS = `
@@ -171,27 +260,57 @@ export async function POST(request: Request): Promise<Response> {
       return jsonResponse({ ok: false, fallbackRequired: true, reason: 'invalid_payload' }, 200);
     }
 
-    const demoAccessKey = getEnv('DEMO_ACCESS_KEY');
+    const masterSecret = getEnv('DEMO_ACCESS_KEY');
     const providedKey = typeof body.accessKey === 'string' ? body.accessKey.trim() : '';
+    const presetId: PresetId = isValidPresetId(body.presetId) ? body.presetId : 'portfolio';
 
-    // 1. Handle Demo Access Verification
+    // 1. Handle Demo Access Verification (Scoped per Client OR Owner Master)
     if (body.action === 'verify') {
-      if (!demoAccessKey) {
-        return jsonResponse({ ok: false, unlocked: false, reason: 'access_key_not_configured' }, 200);
+      if (!masterSecret) {
+        return jsonResponse(
+          { ok: false, unlocked: false, role: 'none', reason: 'access_key_not_configured' },
+          200
+        );
       }
-      const matched = Boolean(providedKey && providedKey === demoAccessKey);
-      return jsonResponse({ ok: matched, unlocked: matched }, matched ? 200 : 401);
+
+      const auth = await authorizeAccess(masterSecret, providedKey, presetId);
+      if (!auth.authorized) {
+        return jsonResponse({ ok: false, unlocked: false, role: 'none' }, 401);
+      }
+
+      if (auth.role === 'owner') {
+        const clientTokens = await buildAllClientTokens(masterSecret);
+        return jsonResponse(
+          {
+            ok: true,
+            unlocked: true,
+            role: 'owner',
+            allowedPreset: '*',
+            clientTokens,
+          },
+          200
+        );
+      }
+
+      return jsonResponse(
+        {
+          ok: true,
+          unlocked: true,
+          role: 'client',
+          allowedPreset: auth.allowedPreset,
+        },
+        200
+      );
     }
 
     if (typeof body.message !== 'string' || !body.message.trim()) {
       return jsonResponse({ ok: false, fallbackRequired: true, reason: 'invalid_payload' }, 200);
     }
 
-    const presetId: PresetId = isValidPresetId(body.presetId) ? body.presetId : 'portfolio';
-
-    // 2. Enforce Server-Side Access Lock on all Private Client Demos
+    // 2. Enforce Server-Side Scope Lock on all Private Client Demos
     if (presetId !== 'portfolio') {
-      if (!demoAccessKey || !providedKey || providedKey !== demoAccessKey) {
+      const auth = await authorizeAccess(masterSecret, providedKey, presetId);
+      if (!auth.authorized) {
         return jsonResponse(
           { ok: false, unauthorized: true, reason: 'private_demo_locked' },
           401

@@ -142,6 +142,12 @@ export const StaffMorningDigest: React.FC<StaffMorningDigestProps> = ({
         data-lenis-prevent="true"
         className="flex-1 space-y-3 overflow-y-auto overscroll-contain px-5 py-4"
       >
+        <div className="rounded-xl border border-[#F5F3EE]/10 bg-[#080A0E] px-3 py-2 font-mono text-[10px] leading-relaxed text-[#98A0AD]">
+          {isDe
+            ? 'Hinweis: Einträge mit "SAMPLE PREVIEW" sind Beispiel-Daten zur Demonstration. Echte Chat-Anfragen erscheinen als "LIVE CAPTURED".'
+            : 'Note: Entries marked "SAMPLE PREVIEW" are demo walkthrough examples. Real visitor callbacks appear with a "LIVE CAPTURED" badge.'}
+        </div>
+
         {leads.map((lead) => {
           const isCompleted = lead.status === 'completed';
           const isUrgent = lead.priority === 'urgent';
@@ -181,10 +187,14 @@ export const StaffMorningDigest: React.FC<StaffMorningDigestProps> = ({
                     {lead.preferredLang}
                   </span>
 
-                  {isLive && (
+                  {isLive ? (
                     <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/40 bg-emerald-400/15 px-2 py-0.5 font-mono text-[10px] text-emerald-200">
                       <Sparkles className="h-2.5 w-2.5" />
-                      <span>New Live Lead</span>
+                      <span>LIVE CAPTURED</span>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[#F5F3EE]/15 bg-[#060709] px-2 py-0.5 font-mono text-[10px] text-[#98A0AD]">
+                      <span>SAMPLE PREVIEW</span>
                     </span>
                   )}
                 </div>

@@ -8,16 +8,19 @@ import {
   Mail,
   ShieldCheck,
 } from 'lucide-react';
+import { PresetId } from '../../data/chatbotPresets';
 import { PROFILE } from '../../data/portfolioData';
-import { verifyDemoAccessKey } from '../../utils/chatClient';
+import { DemoSessionAuth, verifyDemoAccessKey } from '../../utils/chatClient';
 
 interface DemoAccessGateProps {
-  onUnlocked: (verifiedKey: string) => void;
+  presetId: PresetId;
+  onUnlocked: (auth: DemoSessionAuth) => void;
   onExitStudio: () => void;
   checkingInitial?: boolean;
 }
 
 export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
+  presetId,
   onUnlocked,
   onExitStudio,
   checkingInitial = false,
@@ -37,14 +40,14 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
 
     setSubmitting(true);
     setError(null);
-    const ok = await verifyDemoAccessKey(trimmed);
+    const auth = await verifyDemoAccessKey(trimmed, presetId);
     setSubmitting(false);
 
-    if (ok) {
-      onUnlocked(trimmed);
+    if (auth) {
+      onUnlocked(auth);
     } else {
       setError(
-        'Invalid access key (or static preview host). Use your Vercel private demo link or enter the valid DEMO_ACCESS_KEY.'
+        'Invalid or unauthorized access code for this preview. Please use your client invite link or master owner key.'
       );
     }
   };
@@ -82,9 +85,9 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
             Private Client Demo
           </h1>
           <p className="mt-2 text-xs leading-relaxed text-[#98A0AD]">
-            This AI receptionist preview is restricted to invited clients and
-            authorized reviewers. Enter your access code or open your private
-            invite link.
+            This AI receptionist preview is scoped and restricted to invited
+            clients and authorized reviewers. Enter your access code or open your
+            private invite link.
           </p>
         </div>
 
@@ -108,7 +111,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                   type={showKey ? 'text' : 'password'}
                   value={passcode}
                   onChange={(e) => setPasscode(e.target.value)}
-                  placeholder="Enter client access key"
+                  placeholder="Enter client or owner access key"
                   autoComplete="off"
                   className="w-full rounded-xl border border-[#F5F3EE]/14 bg-[#060709] py-3 pr-11 pl-10 font-mono text-xs text-[#F5F3EE] placeholder-[#666F7D] focus:border-emerald-400/60 focus:outline-none"
                 />

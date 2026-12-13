@@ -33,26 +33,57 @@ export interface SubmitLeadPayload {
   extraContext?: string;
 }
 
+export interface DemoSessionAuth {
+  key: string;
+  role: 'owner' | 'client';
+  allowedPreset: PresetId | '*';
+  clientTokens?: Partial<Record<PresetId, string>>;
+}
+
 const LEADS_STORAGE_KEY = 'lokesh_ai_leads_v1';
 const LEAD_STATUS_STORAGE_KEY = 'lokesh_ai_lead_status_v1';
-const DEMO_KEY_SESSION_STORAGE = 'lokesh_demo_key_v1';
+const DEMO_AUTH_SESSION_STORAGE = 'lokesh_demo_auth_v2';
 export const LEADS_UPDATED_EVENT = 'lokesh-ai-leads-updated';
 
 let staticHostDetected = false;
 
-export function getStoredDemoAccessKey(): string {
-  if (typeof window === 'undefined') return '';
+export function getStoredDemoAuth(): DemoSessionAuth | null {
+  if (typeof window === 'undefined') return null;
   try {
-    return window.sessionStorage.getItem(DEMO_KEY_SESSION_STORAGE) || '';
+    const raw = window.sessionStorage.getItem(DEMO_AUTH_SESSION_STORAGE);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as DemoSessionAuth | null;
+    if (!parsed || !parsed.key || (parsed.role !== 'owner' && parsed.role !== 'client')) {
+      return null;
+    }
+    return parsed;
   } catch {
-    return '';
+    return null;
   }
 }
 
-export function setStoredDemoAccessKey(key: string): void {
+export function getAuthorizedSessionForPreset(
+  presetId: PresetId
+): DemoSessionAuth | null {
+  const auth = getStoredDemoAuth();
+  if (!auth) return null;
+  if (auth.role === 'owner' && auth.allowedPreset === '*') {
+    return auth;
+  }
+  if (auth.role === 'client' && auth.allowedPreset === presetId) {
+    return auth;
+  }
+  return null;
+}
+
+export function getStoredDemoAccessKey(): string {
+  return getStoredDemoAuth()?.key || '';
+}
+
+export function setStoredDemoAuth(auth: DemoSessionAuth): void {
   if (typeof window === 'undefined') return;
   try {
-    window.sessionStorage.setItem(DEMO_KEY_SESSION_STORAGE, key.trim());
+    window.sessionStorage.setItem(DEMO_AUTH_SESSION_STORAGE, JSON.stringify(auth));
   } catch {
     // Ignore storage errors
   }
@@ -61,16 +92,19 @@ export function setStoredDemoAccessKey(key: string): void {
 export function clearStoredDemoAccessKey(): void {
   if (typeof window === 'undefined') return;
   try {
-    window.sessionStorage.removeItem(DEMO_KEY_SESSION_STORAGE);
+    window.sessionStorage.removeItem(DEMO_AUTH_SESSION_STORAGE);
   } catch {
     // Ignore storage errors
   }
 }
 
-export async function verifyDemoAccessKey(accessKey: string): Promise<boolean> {
+export async function verifyDemoAccessKey(
+  accessKey: string,
+  presetId: PresetId
+): Promise<DemoSessionAuth | null> {
   const trimmed = accessKey.trim();
   if (!trimmed || isStaticGitHubPagesHost()) {
-    return false;
+    return null;
   }
 
   try {
@@ -79,26 +113,44 @@ export async function verifyDemoAccessKey(accessKey: string): Promise<boolean> {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         action: 'verify',
+        presetId,
         accessKey: trimmed,
       }),
     });
 
     if (res.status === 404 || res.status === 405) {
       staticHostDetected = true;
-      return false;
+      return null;
     }
 
     const contentType = res.headers.get('content-type') || '';
-    if (!contentType.includes('application/json')) return false;
+    if (!contentType.includes('application/json')) return null;
 
-    const data = (await res.json()) as { unlocked?: boolean };
-    if (res.ok && data.unlocked) {
-      setStoredDemoAccessKey(trimmed);
-      return true;
+    const data = (await res.json()) as {
+      unlocked?: boolean;
+      role?: 'owner' | 'client' | 'none';
+      allowedPreset?: PresetId | '*';
+      clientTokens?: Partial<Record<PresetId, string>>;
+    };
+
+    if (
+      res.ok &&
+      data.unlocked &&
+      (data.role === 'owner' || data.role === 'client') &&
+      data.allowedPreset
+    ) {
+      const auth: DemoSessionAuth = {
+        key: trimmed,
+        role: data.role,
+        allowedPreset: data.allowedPreset,
+        clientTokens: data.role === 'owner' ? data.clientTokens : undefined,
+      };
+      setStoredDemoAuth(auth);
+      return auth;
     }
-    return false;
+    return null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -179,7 +231,8 @@ export async function sendChatMessage(
   const timeoutId = window.setTimeout(() => controller.abort(), 9500);
 
   try {
-    const effectiveKey = accessKey || getStoredDemoAccessKey();
+    const effectiveKey =
+      accessKey || getAuthorizedSessionForPreset(presetId)?.key || '';
     const response = await fetch('/api/chat', {
       method: 'POST',
       headers: {
@@ -194,6 +247,13 @@ export async function sendChatMessage(
       }),
       signal: controller.signal,
     });
+
+    if (response.status === 401 && presetId !== 'portfolio') {
+      return {
+        text: 'Access locked: please enter a valid access key for this private client preview.',
+        source: 'fallback',
+      };
+    }
 
     if (response.status === 404 || response.status === 405) {
       staticHostDetected = true;
