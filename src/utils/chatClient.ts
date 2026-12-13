@@ -20,6 +20,7 @@ export interface SendChatPayload {
   message: string;
   language: ChatLanguage;
   history: HistoryTurn[];
+  accessKey?: string;
 }
 
 export interface SubmitLeadPayload {
@@ -34,9 +35,72 @@ export interface SubmitLeadPayload {
 
 const LEADS_STORAGE_KEY = 'lokesh_ai_leads_v1';
 const LEAD_STATUS_STORAGE_KEY = 'lokesh_ai_lead_status_v1';
+const DEMO_KEY_SESSION_STORAGE = 'lokesh_demo_key_v1';
 export const LEADS_UPDATED_EVENT = 'lokesh-ai-leads-updated';
 
 let staticHostDetected = false;
+
+export function getStoredDemoAccessKey(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return window.sessionStorage.getItem(DEMO_KEY_SESSION_STORAGE) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setStoredDemoAccessKey(key: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(DEMO_KEY_SESSION_STORAGE, key.trim());
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function clearStoredDemoAccessKey(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.removeItem(DEMO_KEY_SESSION_STORAGE);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export async function verifyDemoAccessKey(accessKey: string): Promise<boolean> {
+  const trimmed = accessKey.trim();
+  if (!trimmed || isStaticGitHubPagesHost()) {
+    return false;
+  }
+
+  try {
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'verify',
+        accessKey: trimmed,
+      }),
+    });
+
+    if (res.status === 404 || res.status === 405) {
+      staticHostDetected = true;
+      return false;
+    }
+
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) return false;
+
+    const data = (await res.json()) as { unlocked?: boolean };
+    if (res.ok && data.unlocked) {
+      setStoredDemoAccessKey(trimmed);
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
 
 function isStaticGitHubPagesHost(): boolean {
   if (typeof window === 'undefined') return false;
@@ -105,7 +169,7 @@ function buildContextualLinks(
 export async function sendChatMessage(
   payload: SendChatPayload
 ): Promise<ChatAssistantReply> {
-  const { presetId, message, language, history } = payload;
+  const { presetId, message, language, history, accessKey } = payload;
 
   if (staticHostDetected || isStaticGitHubPagesHost()) {
     return getFallbackReply(presetId, message, language);
@@ -115,6 +179,7 @@ export async function sendChatMessage(
   const timeoutId = window.setTimeout(() => controller.abort(), 9500);
 
   try {
+    const effectiveKey = accessKey || getStoredDemoAccessKey();
     const response = await fetch('/api/chat', {
       method: 'POST',
       headers: {
@@ -125,6 +190,7 @@ export async function sendChatMessage(
         message,
         language,
         history,
+        accessKey: effectiveKey || undefined,
       }),
       signal: controller.signal,
     });

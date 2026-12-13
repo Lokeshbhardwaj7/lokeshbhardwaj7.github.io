@@ -14,9 +14,11 @@ interface ChatHistoryTurn {
 }
 
 interface ChatRequestBody {
+  action?: 'chat' | 'verify';
   presetId?: string;
   message?: string;
   language?: string;
+  accessKey?: string;
   history?: ChatHistoryTurn[];
 }
 
@@ -25,6 +27,33 @@ const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type',
 };
+
+// Lightweight in-memory rate limiter per warm serverless instance
+const RATE_WINDOW_MS = 60_000;
+const RATE_MAX_REQUESTS = 20;
+const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function isRateLimited(ipKey: string): boolean {
+  const now = Date.now();
+  const bucket = rateBuckets.get(ipKey);
+  if (!bucket || now > bucket.resetAt) {
+    rateBuckets.set(ipKey, { count: 1, resetAt: now + RATE_WINDOW_MS });
+    return false;
+  }
+  if (bucket.count >= RATE_MAX_REQUESTS) {
+    return true;
+  }
+  bucket.count += 1;
+  return false;
+}
+
+function getEnv(name: string): string {
+  return (
+    (
+      globalThis as { process?: { env?: Record<string, string | undefined> } }
+    ).process?.env?.[name]?.trim() || ''
+  );
+}
 
 const DENTAL_GUARDRAILS = `
 STRICT CLINICAL GUARDRAILS (MANDATORY):
@@ -138,18 +167,51 @@ export async function OPTIONS(): Promise<Response> {
 export async function POST(request: Request): Promise<Response> {
   try {
     const body = (await request.json().catch(() => null)) as ChatRequestBody | null;
-    if (!body || typeof body.message !== 'string' || !body.message.trim()) {
+    if (!body) {
+      return jsonResponse({ ok: false, fallbackRequired: true, reason: 'invalid_payload' }, 200);
+    }
+
+    const demoAccessKey = getEnv('DEMO_ACCESS_KEY');
+    const providedKey = typeof body.accessKey === 'string' ? body.accessKey.trim() : '';
+
+    // 1. Handle Demo Access Verification
+    if (body.action === 'verify') {
+      if (!demoAccessKey) {
+        return jsonResponse({ ok: false, unlocked: false, reason: 'access_key_not_configured' }, 200);
+      }
+      const matched = Boolean(providedKey && providedKey === demoAccessKey);
+      return jsonResponse({ ok: matched, unlocked: matched }, matched ? 200 : 401);
+    }
+
+    if (typeof body.message !== 'string' || !body.message.trim()) {
       return jsonResponse({ ok: false, fallbackRequired: true, reason: 'invalid_payload' }, 200);
     }
 
     const presetId: PresetId = isValidPresetId(body.presetId) ? body.presetId : 'portfolio';
+
+    // 2. Enforce Server-Side Access Lock on all Private Client Demos
+    if (presetId !== 'portfolio') {
+      if (!demoAccessKey || !providedKey || providedKey !== demoAccessKey) {
+        return jsonResponse(
+          { ok: false, unauthorized: true, reason: 'private_demo_locked' },
+          401
+        );
+      }
+    }
+
+    // 3. Lightweight Rate-Limit Guard against API quota abuse
+    const clientIp =
+      request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+      request.headers.get('x-real-ip') ||
+      'unknown';
+    if (isRateLimited(`${clientIp}:${presetId}`)) {
+      return jsonResponse({ ok: false, fallbackRequired: true, reason: 'rate_limited' }, 200);
+    }
+
     const language: ChatLanguage = body.language === 'de' ? 'de' : 'en';
-    const message = body.message.trim().slice(0, 1200);
+    const message = body.message.trim().slice(0, 800);
 
-    const apiKey = (
-      globalThis as { process?: { env?: Record<string, string | undefined> } }
-    ).process?.env?.GEMINI_API_KEY?.trim();
-
+    const apiKey = getEnv('GEMINI_API_KEY');
     if (!apiKey) {
       return jsonResponse({ ok: false, fallbackRequired: true, reason: 'missing_api_key' }, 200);
     }

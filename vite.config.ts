@@ -8,6 +8,7 @@ function localChatDevPlugin(): Plugin {
     configureServer(server) {
       const env = loadEnv('development', process.cwd(), '')
       const geminiKey = (env.GEMINI_API_KEY || process.env.GEMINI_API_KEY || '').trim()
+      const demoKey = (env.DEMO_ACCESS_KEY || process.env.DEMO_ACCESS_KEY || 'lokesh-dev-2026').trim()
 
       server.middlewares.use('/api/chat', (req, res, next) => {
         if (req.method !== 'POST') {
@@ -24,13 +25,27 @@ function localChatDevPlugin(): Plugin {
         req.on('data', (chunk: Uint8Array) => chunks.push(chunk))
         req.on('end', async () => {
           res.setHeader('Content-Type', 'application/json')
-          if (!geminiKey) {
-            res.statusCode = 200
-            res.end(JSON.stringify({ ok: false, fallbackRequired: true, reason: 'local_dev_no_key' }))
-            return
-          }
           try {
             const rawBody = Buffer.concat(chunks).toString('utf8')
+            const parsed = JSON.parse(rawBody || '{}')
+            if (parsed.action === 'verify') {
+              const ok = Boolean(parsed.accessKey && parsed.accessKey.trim() === demoKey)
+              res.statusCode = ok ? 200 : 401
+              res.end(JSON.stringify({ ok, unlocked: ok }))
+              return
+            }
+            if (parsed.presetId && parsed.presetId !== 'portfolio') {
+              if (!parsed.accessKey || parsed.accessKey.trim() !== demoKey) {
+                res.statusCode = 401
+                res.end(JSON.stringify({ ok: false, unauthorized: true, reason: 'private_demo_locked' }))
+                return
+              }
+            }
+            if (!geminiKey) {
+              res.statusCode = 200
+              res.end(JSON.stringify({ ok: false, fallbackRequired: true, reason: 'local_dev_no_key' }))
+              return
+            }
             const mod = await server.ssrLoadModule('/api/chat.ts')
             const webRequest = new Request('http://127.0.0.1:5173/api/chat', {
               method: 'POST',
@@ -38,6 +53,7 @@ function localChatDevPlugin(): Plugin {
               body: rawBody,
             })
             process.env.GEMINI_API_KEY = geminiKey
+            process.env.DEMO_ACCESS_KEY = demoKey
             const webResponse = await mod.POST(webRequest)
             const responseText = await webResponse.text()
             res.statusCode = webResponse.status

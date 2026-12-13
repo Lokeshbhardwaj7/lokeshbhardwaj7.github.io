@@ -39,6 +39,7 @@ export interface ChatUIEntry {
 interface ChatConversationPanelProps {
   presetId: PresetId;
   language: ChatLanguage;
+  accessKey?: string;
   onLanguageChange?: (lang: ChatLanguage) => void;
   onSwitchToDemos?: () => void;
   onOpenStaffDigest?: () => void;
@@ -79,6 +80,7 @@ function formatNowTime(): string {
 export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
   presetId,
   language,
+  accessKey,
   onLanguageChange,
   onSwitchToDemos,
   onOpenStaffDigest,
@@ -161,6 +163,7 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
       message: trimmed,
       language,
       history: historyTurns,
+      accessKey,
     });
 
     setLastEngine(reply.source);

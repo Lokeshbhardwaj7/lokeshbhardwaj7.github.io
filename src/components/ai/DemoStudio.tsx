@@ -10,6 +10,8 @@ import {
   Code2,
   Copy,
   ExternalLink,
+  Layers,
+  Lock,
   Mail,
   MessageSquare,
   Phone,
@@ -24,8 +26,15 @@ import {
   PRESET_ORDER,
   PresetId,
 } from '../../data/chatbotPresets';
-import { getAllLiveLeadCount, LEADS_UPDATED_EVENT } from '../../utils/chatClient';
+import {
+  clearStoredDemoAccessKey,
+  getAllLiveLeadCount,
+  getStoredDemoAccessKey,
+  LEADS_UPDATED_EVENT,
+  verifyDemoAccessKey,
+} from '../../utils/chatClient';
 import { ChatConversationPanel } from './ChatConversationPanel';
+import { DemoAccessGate } from './DemoAccessGate';
 import { EmbedSnippetModal } from './EmbedSnippetModal';
 import { StaffMorningDigest } from './StaffMorningDigest';
 
@@ -33,6 +42,8 @@ interface DemoStudioProps {
   activePreset: PresetId;
   initialLang?: ChatLanguage;
   embedMode?: boolean;
+  urlKey?: string;
+  initialStudioMode?: boolean;
   onSelectPreset: (presetId: PresetId) => void;
   onExitStudio: () => void;
 }
@@ -43,10 +54,26 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
   activePreset,
   initialLang,
   embedMode = false,
+  urlKey,
+  initialStudioMode = false,
   onSelectPreset,
   onExitStudio,
 }) => {
   const preset = CHATBOT_PRESETS[activePreset];
+  const requiresLock = activePreset !== 'portfolio';
+
+  const [verifiedKey, setVerifiedKey] = useState<string>(() =>
+    getStoredDemoAccessKey()
+  );
+  const [isUnlocked, setIsUnlocked] = useState<boolean>(
+    () => !requiresLock || Boolean(getStoredDemoAccessKey())
+  );
+  const [checkingKey, setCheckingKey] = useState<boolean>(
+    () => requiresLock && Boolean(urlKey) && !getStoredDemoAccessKey()
+  );
+  const [showOwnerSwitcher, setShowOwnerSwitcher] = useState<boolean>(
+    () => initialStudioMode || activePreset === 'portfolio'
+  );
 
   const [language, setLanguage] = useState<ChatLanguage>(
     initialLang ?? preset.defaultLanguage
@@ -66,6 +93,47 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
 
   // Chauffeur quick route/vehicle state
   const [selectedRouteId, setSelectedRouteId] = useState<string>('dxb-sclass');
+
+  // Verify URL ?key=... or existing session key for private client demos
+  useEffect(() => {
+    if (!requiresLock) {
+      setIsUnlocked(true);
+      setCheckingKey(false);
+      return;
+    }
+
+    const candidate = urlKey || getStoredDemoAccessKey();
+    if (!candidate) {
+      setIsUnlocked(false);
+      setCheckingKey(false);
+      return;
+    }
+
+    let cancelled = false;
+    setCheckingKey(true);
+    void verifyDemoAccessKey(candidate).then((ok) => {
+      if (cancelled) return;
+      if (ok) {
+        setVerifiedKey(candidate);
+        setIsUnlocked(true);
+        // Strip raw ?key= from address bar cleanly once stored in sessionStorage
+        if (urlKey && typeof window !== 'undefined') {
+          const cleanUrl = new URL(window.location.href);
+          cleanUrl.searchParams.delete('key');
+          window.history.replaceState({}, '', `${cleanUrl.pathname}${cleanUrl.search}`);
+        }
+      } else {
+        clearStoredDemoAccessKey();
+        setVerifiedKey('');
+        setIsUnlocked(false);
+      }
+      setCheckingKey(false);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activePreset, requiresLock, urlKey]);
 
   // Reset language gracefully when changing between bilingual and EN-only presets
   useEffect(() => {
@@ -97,7 +165,8 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
 
   const handleCopyDemoLink = async () => {
     if (typeof window === 'undefined') return;
-    const shareUrl = `${window.location.origin}${window.location.pathname}?demo=${activePreset}`;
+    const keyParam = verifiedKey ? `&key=${encodeURIComponent(verifiedKey)}` : '';
+    const shareUrl = `${window.location.origin}${window.location.pathname}?demo=${activePreset}${keyParam}`;
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopiedDemoUrl(true);
@@ -106,6 +175,19 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
       // Ignore clipboard failures
     }
   };
+
+  if (requiresLock && !isUnlocked) {
+    return (
+      <DemoAccessGate
+        checkingInitial={checkingKey}
+        onUnlocked={(key) => {
+          setVerifiedKey(key);
+          setIsUnlocked(true);
+        }}
+        onExitStudio={onExitStudio}
+      />
+    );
+  }
 
   const triggerChatAction = (
     text: string,
@@ -128,6 +210,7 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
         <ChatConversationPanel
           presetId={activePreset}
           language={language}
+          accessKey={verifiedKey}
           onLanguageChange={preset.hasBilingual ? setLanguage : undefined}
           compact
         />
@@ -212,20 +295,53 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
                 type="button"
                 onClick={handleCopyDemoLink}
                 className="inline-flex items-center gap-1.5 rounded-full border border-[#F5F3EE]/14 bg-[#0B0D11] px-3 py-1.5 font-mono text-xs text-[#CBD2DC] transition-colors hover:border-emerald-400/45 hover:text-emerald-300"
+                title="Copy private client invite link"
               >
                 {copiedDemoUrl ? (
                   <>
                     <Check className="h-3.5 w-3.5 text-emerald-400" />
-                    <span className="text-emerald-300">URL Copied</span>
+                    <span className="text-emerald-300">Private Link Copied</span>
                   </>
                 ) : (
                   <>
                     <Copy className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">?demo={activePreset}</span>
-                    <span className="sm:hidden">Copy Link</span>
+                    <span className="hidden sm:inline">Copy Client Link</span>
+                    <span className="sm:hidden">Invite Link</span>
                   </>
                 )}
               </button>
+
+              {verifiedKey && (
+                <button
+                  type="button"
+                  onClick={() => setShowOwnerSwitcher((prev) => !prev)}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono text-xs transition-colors ${
+                    showOwnerSwitcher
+                      ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-300'
+                      : 'border-[#F5F3EE]/14 bg-[#0B0D11] text-[#98A0AD] hover:text-[#F5F3EE]'
+                  }`}
+                  title="Toggle Owner Vault Switcher"
+                >
+                  <Layers className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Owner Vault</span>
+                </button>
+              )}
+
+              {requiresLock && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearStoredDemoAccessKey();
+                    setVerifiedKey('');
+                    setIsUnlocked(false);
+                  }}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#F5F3EE]/14 bg-[#0B0D11] text-[#98A0AD] transition-colors hover:border-rose-400/40 hover:text-rose-300"
+                  title="Lock Preview"
+                  aria-label="Lock Preview"
+                >
+                  <Lock className="h-3.5 w-3.5" />
+                </button>
+              )}
 
               <button
                 type="button"
@@ -238,31 +354,38 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
             </div>
           </div>
 
-          {/* Industry / Client Switcher Bar */}
+          {/* Industry / Client Switcher Bar (Owner Vault mode only; hidden from single-client links) */}
           <div className="mt-3 flex flex-col gap-2.5 border-t border-[#F5F3EE]/8 pt-3 md:flex-row md:items-center md:justify-between">
-            <nav
-              aria-label="Client demo presets"
-              className="no-scrollbar flex gap-1.5 overflow-x-auto"
-            >
-              {PRESET_ORDER.map((id) => {
-                const item = CHATBOT_PRESETS[id];
-                const active = id === activePreset;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => onSelectPreset(id)}
-                    className={`shrink-0 rounded-full px-3.5 py-1.5 font-mono text-xs transition-all ${
-                      active
-                        ? 'border border-emerald-400/50 bg-emerald-400/15 font-semibold text-emerald-200 shadow-[0_0_20px_rgba(16,185,129,0.16)]'
-                        : 'border border-[#F5F3EE]/12 bg-[#0B0D11] text-[#98A0AD] hover:border-[#F5F3EE]/30 hover:text-[#F5F3EE]'
-                    }`}
-                  >
-                    {item.shortLabel}
-                  </button>
-                );
-              })}
-            </nav>
+            {showOwnerSwitcher ? (
+              <nav
+                aria-label="Client demo presets"
+                className="no-scrollbar flex gap-1.5 overflow-x-auto"
+              >
+                {PRESET_ORDER.map((id) => {
+                  const item = CHATBOT_PRESETS[id];
+                  const active = id === activePreset;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => onSelectPreset(id)}
+                      className={`shrink-0 rounded-full px-3.5 py-1.5 font-mono text-xs transition-all ${
+                        active
+                          ? 'border border-emerald-400/50 bg-emerald-400/15 font-semibold text-emerald-200 shadow-[0_0_20px_rgba(16,185,129,0.16)]'
+                          : 'border border-[#F5F3EE]/12 bg-[#0B0D11] text-[#98A0AD] hover:border-[#F5F3EE]/30 hover:text-[#F5F3EE]'
+                      }`}
+                    >
+                      {item.shortLabel}
+                    </button>
+                  );
+                })}
+              </nav>
+            ) : (
+              <div className="flex items-center gap-2 font-mono text-xs text-[#98A0AD]">
+                <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                <span>Dedicated Client Preview · {preset.businessName}</span>
+              </div>
+            )}
 
             {/* Patient/Customer View vs Staff Morning Digest Toggle */}
             <div
@@ -565,6 +688,7 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
               <ChatConversationPanel
                 presetId={activePreset}
                 language={language}
+                accessKey={verifiedKey}
                 onLanguageChange={preset.hasBilingual ? setLanguage : undefined}
                 onOpenStaffDigest={() => setViewMode('digest')}
                 externalPromptTrigger={externalTrigger}
