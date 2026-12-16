@@ -442,26 +442,69 @@ export async function submitLeadCallback(
   }
 
   let webhookSent = false;
-  const webhookUrl = (
-    import.meta.env?.VITE_LEAD_WEBHOOK_URL as string | undefined
-  )?.trim();
+  const businessName = CHATBOT_PRESETS[payload.presetId].businessName;
+  const leadPayload = {
+    ...lead,
+    businessName,
+  };
 
-  if (webhookUrl) {
+  // 1. Primary: Server-side Vercel /api/chat webhook (keeps LEAD_WEBHOOK_URL secret)
+  if (!staticHostDetected && !isStaticGitHubPagesHost()) {
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 8500);
     try {
-      await fetch(webhookUrl, {
+      const accessKey =
+        getAuthorizedSessionForPreset(payload.presetId)?.key || undefined;
+      const res = await fetch('/api/chat', {
         method: 'POST',
-        mode: 'no-cors',
-        headers: {
-          'Content-Type': 'text/plain;charset=utf-8',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          ...lead,
-          businessName: CHATBOT_PRESETS[payload.presetId].businessName,
+          action: 'lead',
+          presetId: payload.presetId,
+          accessKey,
+          lead: leadPayload,
         }),
+        signal: controller.signal,
       });
-      webhookSent = true;
+
+      if (res.status === 404 || res.status === 405) {
+        staticHostDetected = true;
+      } else if (
+        res.ok &&
+        (res.headers.get('content-type') || '').includes('application/json')
+      ) {
+        const data = (await res.json()) as { webhookSent?: boolean };
+        if (data?.webhookSent) {
+          webhookSent = true;
+        }
+      }
     } catch {
-      webhookSent = false;
+      // Fall through to secondary client-side webhook if configured
+    } finally {
+      window.clearTimeout(timeoutId);
+    }
+  }
+
+  // 2. Secondary fallback: VITE_LEAD_WEBHOOK_URL (e.g. GitHub Pages or if LEAD_WEBHOOK_URL not set)
+  if (!webhookSent) {
+    const webhookUrl = (
+      import.meta.env?.VITE_LEAD_WEBHOOK_URL as string | undefined
+    )?.trim();
+
+    if (webhookUrl) {
+      try {
+        await fetch(webhookUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: {
+            'Content-Type': 'text/plain;charset=utf-8',
+          },
+          body: JSON.stringify(leadPayload),
+        });
+        webhookSent = true;
+      } catch {
+        webhookSent = false;
+      }
     }
   }
 

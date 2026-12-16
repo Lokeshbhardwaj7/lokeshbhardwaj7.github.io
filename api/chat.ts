@@ -13,13 +13,28 @@ interface ChatHistoryTurn {
   content: string;
 }
 
+interface LeadPayload {
+  id?: string;
+  name?: string;
+  phone?: string;
+  inquiry?: string;
+  preferredLang?: string;
+  timestamp?: string;
+  isoTime?: string;
+  priority?: string;
+  source?: string;
+  extraContext?: string;
+  businessName?: string;
+}
+
 interface ChatRequestBody {
-  action?: 'chat' | 'verify';
+  action?: 'chat' | 'verify' | 'lead';
   presetId?: string;
   message?: string;
   language?: string;
   accessKey?: string;
   history?: ChatHistoryTurn[];
+  lead?: LeadPayload;
 }
 
 const CLIENT_PRESETS: Exclude<PresetId, 'portfolio'>[] = [
@@ -301,6 +316,106 @@ export async function POST(request: Request): Promise<Response> {
         },
         200
       );
+    }
+
+    // 1b. Handle Server-Side Lead Callback Webhook Dispatch
+    if (body.action === 'lead') {
+      if (presetId !== 'portfolio') {
+        const auth = await authorizeAccess(masterSecret, providedKey, presetId);
+        if (!auth.authorized) {
+          return jsonResponse(
+            { ok: false, unauthorized: true, webhookSent: false, reason: 'private_demo_locked' },
+            401
+          );
+        }
+      }
+
+      const leadIp =
+        request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+        request.headers.get('x-real-ip') ||
+        'unknown';
+      if (isRateLimited(`${leadIp}:lead`)) {
+        return jsonResponse(
+          { ok: false, webhookSent: false, reason: 'rate_limited' },
+          200
+        );
+      }
+
+      const lead = body.lead;
+      const name = typeof lead?.name === 'string' ? lead.name.trim().slice(0, 120) : '';
+      const phone = typeof lead?.phone === 'string' ? lead.phone.trim().slice(0, 60) : '';
+      const inquiry = typeof lead?.inquiry === 'string' ? lead.inquiry.trim().slice(0, 1000) : '';
+
+      if (!name || !phone || !inquiry) {
+        return jsonResponse(
+          { ok: false, webhookSent: false, reason: 'invalid_lead_payload' },
+          200
+        );
+      }
+
+      const leadWebhookUrl = getEnv('LEAD_WEBHOOK_URL');
+      if (!leadWebhookUrl) {
+        return jsonResponse(
+          { ok: true, webhookSent: false, reason: 'webhook_not_configured' },
+          200
+        );
+      }
+
+      const leadController = new AbortController();
+      const leadTimeout = setTimeout(() => leadController.abort(), 8000);
+      try {
+        const webhookRes = await fetch(leadWebhookUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          redirect: 'follow',
+          body: JSON.stringify({
+            id: typeof lead?.id === 'string' ? lead.id.slice(0, 80) : `lead-${Date.now()}`,
+            presetId,
+            businessName:
+              typeof lead?.businessName === 'string'
+                ? lead.businessName.slice(0, 120)
+                : presetId,
+            name,
+            phone,
+            inquiry,
+            preferredLang: lead?.preferredLang === 'de' ? 'de' : 'en',
+            priority:
+              typeof lead?.priority === 'string' ? lead.priority.slice(0, 30) : 'inquiry',
+            source:
+              typeof lead?.source === 'string' ? lead.source.slice(0, 40) : 'live-visitor',
+            extraContext:
+              typeof lead?.extraContext === 'string'
+                ? lead.extraContext.slice(0, 240)
+                : '',
+            timestamp:
+              typeof lead?.timestamp === 'string'
+                ? lead.timestamp.slice(0, 40)
+                : new Date().toISOString(),
+            isoTime:
+              typeof lead?.isoTime === 'string'
+                ? lead.isoTime.slice(0, 40)
+                : new Date().toISOString(),
+          }),
+          signal: leadController.signal,
+        });
+
+        const sent = webhookRes.ok || (webhookRes.status >= 200 && webhookRes.status < 400);
+        return jsonResponse(
+          {
+            ok: true,
+            webhookSent: sent,
+            ...(sent ? {} : { reason: `webhook_http_${webhookRes.status}` }),
+          },
+          200
+        );
+      } catch {
+        return jsonResponse(
+          { ok: true, webhookSent: false, reason: 'webhook_request_failed' },
+          200
+        );
+      } finally {
+        clearTimeout(leadTimeout);
+      }
     }
 
     if (typeof body.message !== 'string' || !body.message.trim()) {
