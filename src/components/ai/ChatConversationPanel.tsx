@@ -26,6 +26,7 @@ import {
   submitLeadCallback,
 } from '../../utils/chatClient';
 import { AssistantLink } from '../../utils/chatbotFallback';
+import { getSmartFollowUpChips } from '../../utils/smartChips';
 
 export interface ChatUIEntry {
   id: string;
@@ -102,6 +103,9 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
   const [inputValue, setInputValue] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const [lastEngine, setLastEngine] = useState<'gemini' | 'fallback' | null>(null);
+  const [suggestedChips, setSuggestedChips] = useState<PresetQuickChip[]>(
+    () => preset.quickChips
+  );
 
   // 30-Second Quick Callback Form state
   const [showCallbackForm, setShowCallbackForm] = useState(false);
@@ -130,6 +134,7 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
     setCbSubmittedNote(null);
     setCbError(null);
     setLastEngine(null);
+    setSuggestedChips(activePreset.quickChips);
   }, [presetId, language]);
 
   // Auto-scroll chat feed to latest entry
@@ -179,6 +184,14 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
       },
     ]);
     setIsTyping(false);
+
+    const askedTexts = [
+      ...messages.filter((m) => m.role === 'user').map((m) => m.content),
+      trimmed,
+    ];
+    setSuggestedChips(
+      getSmartFollowUpChips(presetId, trimmed, reply.text, language, askedTexts)
+    );
 
     if (reply.openCallbackForm) {
       setShowCallbackForm(true);
@@ -569,7 +582,7 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
           data-lenis-prevent="true"
           className="no-scrollbar mb-2.5 flex gap-1.5 overflow-x-auto pb-0.5"
         >
-          {preset.quickChips.map((chip) => (
+          {suggestedChips.map((chip) => (
             <button
               key={chip.id}
               type="button"
