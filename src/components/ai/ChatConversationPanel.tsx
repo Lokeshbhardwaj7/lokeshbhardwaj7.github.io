@@ -41,6 +41,7 @@ interface ChatConversationPanelProps {
   presetId: PresetId;
   language: ChatLanguage;
   accessKey?: string;
+  showEngineBadge?: boolean;
   onLanguageChange?: (lang: ChatLanguage) => void;
   onSwitchToDemos?: () => void;
   onOpenStaffDigest?: () => void;
@@ -82,6 +83,7 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
   presetId,
   language,
   accessKey,
+  showEngineBadge = false,
   onLanguageChange,
   onSwitchToDemos,
   onOpenStaffDigest,
@@ -252,8 +254,8 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
     setCbInquiry('');
 
     const confirmSummary = isDe
-      ? `Rückrufanfrage erfasst (${lead.timestamp}) für **${lead.name}** (${lead.phone}). Unser Team sieht Ihre Anfrage sofort im **Staff Morning Digest**.`
-      : `Callback captured (${lead.timestamp}) for **${lead.name}** (${lead.phone}). This lead is now live inside the **Staff Morning Digest**${webhookSent ? ' and synced via webhook' : ''}.`;
+      ? `Rückrufanfrage erfasst (${lead.timestamp}) für **${lead.name}** (${lead.phone}). Unser Team sieht Ihre Anfrage sofort im **Staff Morning Digest**${webhookSent ? ' und per E-Mail-Benachrichtigung' : ''}.`
+      : `Callback captured (${lead.timestamp}) for **${lead.name}** (${lead.phone}). This lead is now live inside the **Staff Morning Digest**${webhookSent ? ' and synced to reception' : ''}.`;
 
     setCbSubmittedNote(lead.id);
     setMessages((prev) => [
@@ -300,7 +302,7 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
                 </h3>
                 <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                  {lastEngine === 'gemini' ? 'Gemini 2.5' : 'Online'}
+                  {showEngineBadge && lastEngine === 'gemini' ? 'Gemini 2.5' : 'Online'}
                 </span>
               </div>
               <p className="mt-0.5 truncate font-mono text-[11px] text-[#98A0AD]">

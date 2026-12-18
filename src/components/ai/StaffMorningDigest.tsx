@@ -25,12 +25,14 @@ import {
 interface StaffMorningDigestProps {
   presetId: PresetId;
   language: ChatLanguage;
+  isOwner?: boolean;
   onSwitchToCustomerView: () => void;
 }
 
 export const StaffMorningDigest: React.FC<StaffMorningDigestProps> = ({
   presetId,
   language,
+  isOwner = false,
   onSwitchToCustomerView,
 }) => {
   const preset = CHATBOT_PRESETS[presetId];
@@ -256,9 +258,13 @@ export const StaffMorningDigest: React.FC<StaffMorningDigestProps> = ({
       {/* Bottom Automation Footer */}
       <div className="shrink-0 border-t border-[#F5F3EE]/10 bg-[#080A0E] px-5 py-3">
         <p className="font-mono text-[11px] text-[#98A0AD]">
-          {isDe
-            ? 'Optionaler Google Sheets / Apps Script Webhook via VITE_LEAD_WEBHOOK_URL (0 € Betriebskosten).'
-            : 'Ready for 0-cost Google Sheets / Apps Script morning email digest via VITE_LEAD_WEBHOOK_URL.'}
+          {isOwner
+            ? isDe
+              ? 'Google Sheets / Apps Script Webhook aktiv über LEAD_WEBHOOK_URL.'
+              : 'Owner Mode: Google Sheets / Apps Script morning digest synced via LEAD_WEBHOOK_URL.'
+            : isDe
+              ? 'Automatische 08:00-Uhr-Zusammenfassung · Neue Rückrufanfragen landen direkt im Empfangs-Postfach.'
+              : 'Automated 08:00 AM Reception Summary · New callbacks sync directly to your reception inbox.'}
         </p>
       </div>
     </div>

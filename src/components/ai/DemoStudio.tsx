@@ -252,14 +252,18 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
               <div className="hidden sm:block">
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-xs font-semibold text-[#F5F3EE]">
-                    AI Reception Demo Studio
+                    {isOwner ? 'AI Reception Demo Studio' : preset.businessName}
                   </span>
-                  <span className="rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
-                    ₹0 Architecture
-                  </span>
+                  {isOwner && (
+                    <span className="rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
+                      Owner Mode
+                    </span>
+                  )}
                 </div>
                 <p className="font-mono text-[10px] text-[#98A0AD]">
-                  Config-Driven JSON Engine · Gemini 2.5 Flash + Instant Fallback
+                  {isOwner
+                    ? 'Config-Driven JSON Engine · Gemini 2.5 Flash + Instant Fallback'
+                    : 'Private AI Receptionist Preview · Built by Bhardwaj Lokesh'}
                 </p>
               </div>
             </div>
@@ -342,33 +346,31 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
                     <Layers className="h-3.5 w-3.5" />
                     <span className="hidden sm:inline">Owner Vault</span>
                   </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearStoredDemoAccessKey();
+                      setSessionAuth(null);
+                      setShowOwnerSwitcher(false);
+                    }}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#F5F3EE]/14 bg-[#0B0D11] text-[#98A0AD] transition-colors hover:border-rose-400/40 hover:text-rose-300"
+                    title="Lock Preview"
+                    aria-label="Lock Preview"
+                  >
+                    <Lock className="h-3.5 w-3.5" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setEmbedModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#F5F3EE] px-3.5 py-1.5 font-mono text-xs font-semibold text-[#060709] transition-colors hover:bg-emerald-300"
+                  >
+                    <Code2 className="h-3.5 w-3.5" />
+                    <span>1-Line Embed</span>
+                  </button>
                 </>
               )}
-
-              {(requiresLock || isOwner) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    clearStoredDemoAccessKey();
-                    setSessionAuth(null);
-                    setShowOwnerSwitcher(false);
-                  }}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#F5F3EE]/14 bg-[#0B0D11] text-[#98A0AD] transition-colors hover:border-rose-400/40 hover:text-rose-300"
-                  title="Lock Preview"
-                  aria-label="Lock Preview"
-                >
-                  <Lock className="h-3.5 w-3.5" />
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => setEmbedModalOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#F5F3EE] px-3.5 py-1.5 font-mono text-xs font-semibold text-[#060709] transition-colors hover:bg-emerald-300"
-              >
-                <Code2 className="h-3.5 w-3.5" />
-                <span>1-Line Embed</span>
-              </button>
             </div>
           </div>
 
@@ -690,18 +692,34 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
                 </div>
               )}
 
-            {/* Zero-Cost Architecture Proof */}
-            <div className="rounded-3xl border border-[#F5F3EE]/10 bg-[#0B0D11]/80 p-5">
-              <p className="flex items-center gap-2 font-mono text-[11px] text-emerald-300 uppercase">
-                <ShieldCheck className="h-4 w-4" />
-                <span>Reusable ₹0-Cost System Architecture</span>
-              </p>
-              <p className="mt-2 text-xs leading-relaxed text-[#98A0AD]">
-                1 single config engine (<code className="text-[#CBD2DC]">chatbotPresets.ts</code>) powers
-                every client vertical — backed by Gemini 2.5 Flash (<code className="text-[#CBD2DC]">/api/chat</code>),
-                zero-error deterministic EN/DE fallback, and live Staff Morning Digest lead capture.
-              </p>
-            </div>
+            {/* Owner Architecture Note vs Client-Facing Value Summary */}
+            {isOwner ? (
+              <div className="rounded-3xl border border-[#F5F3EE]/10 bg-[#0B0D11]/80 p-5">
+                <p className="flex items-center gap-2 font-mono text-[11px] text-emerald-300 uppercase">
+                  <ShieldCheck className="h-4 w-4" />
+                  <span>Owner Architecture Reference</span>
+                </p>
+                <p className="mt-2 text-xs leading-relaxed text-[#98A0AD]">
+                  1 single config engine (<code className="text-[#CBD2DC]">chatbotPresets.ts</code>) powers
+                  every client vertical — backed by Gemini 2.5 Flash (<code className="text-[#CBD2DC]">/api/chat</code>),
+                  deterministic EN/DE fallback, and live Staff Morning Digest lead capture.
+                </p>
+              </div>
+            ) : (
+              <div className="rounded-3xl border border-[#F5F3EE]/10 bg-[#0B0D11]/80 p-5">
+                <p className="flex items-center gap-2 font-mono text-[11px] text-emerald-300 uppercase">
+                  <ShieldCheck className="h-4 w-4" />
+                  <span>
+                    {isDe ? '24/7 Digitaler Empfang' : '24/7 Automated Reception'}
+                  </span>
+                </p>
+                <p className="mt-2 text-xs leading-relaxed text-[#98A0AD]">
+                  {isDe
+                    ? `Sofortige Antworten für Patienten & Kunden, 30-Sekunden-Rückruferfassung nach Ordinationsschluss und automatische Morgen-Zusammenfassung für ${preset.businessName}.`
+                    : `Instant visitor answers, 30-second after-hours callback capture, and automated morning reception summaries — tailored for ${preset.businessName}.`}
+                </p>
+              </div>
+            )}
           </aside>
 
           {/* Right Interactive Stage: Chat OR Staff Morning Digest */}
@@ -711,6 +729,7 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
                 presetId={activePreset}
                 language={language}
                 accessKey={verifiedKey}
+                showEngineBadge={isOwner}
                 onLanguageChange={preset.hasBilingual ? setLanguage : undefined}
                 onOpenStaffDigest={() => setViewMode('digest')}
                 externalPromptTrigger={externalTrigger}
@@ -719,6 +738,7 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
               <StaffMorningDigest
                 presetId={activePreset}
                 language={language}
+                isOwner={isOwner}
                 onSwitchToCustomerView={() => setViewMode('customer')}
               />
             )}
@@ -726,19 +746,21 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
         </div>
       </main>
 
-      <EmbedSnippetModal
-        open={embedModalOpen}
-        presetId={activePreset}
-        language={language}
-        onClose={() => setEmbedModalOpen(false)}
-      />
-
       {isOwner && (
-        <OwnerInviteModal
-          open={ownerInviteModalOpen}
-          clientTokens={sessionAuth?.clientTokens}
-          onClose={() => setOwnerInviteModalOpen(false)}
-        />
+        <>
+          <EmbedSnippetModal
+            open={embedModalOpen}
+            presetId={activePreset}
+            language={language}
+            onClose={() => setEmbedModalOpen(false)}
+          />
+
+          <OwnerInviteModal
+            open={ownerInviteModalOpen}
+            clientTokens={sessionAuth?.clientTokens}
+            onClose={() => setOwnerInviteModalOpen(false)}
+          />
+        </>
       )}
     </div>
   );
