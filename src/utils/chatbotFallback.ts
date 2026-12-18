@@ -1,6 +1,7 @@
 import {
   CHATBOT_PRESETS,
   ChatLanguage,
+  pickText,
   PresetId,
 } from '../data/chatbotPresets';
 
@@ -28,14 +29,14 @@ function getDentalReply(
   const preset = CHATBOT_PRESETS[presetId];
   const isDe = lang === 'de';
   const emergencyLink = preset.emergencyUrl
-    ? [{ label: preset.emergencyUrl.label[lang], url: preset.emergencyUrl.url }]
+    ? [{ label: pickText(preset.emergencyUrl.label, lang), url: preset.emergencyUrl.url }]
     : [];
   const bookingLink =
     preset.bookingUrl && preset.bookingUrl.en !== '#quick-callback'
       ? [
           {
-            label: preset.bookingUrl.label[lang],
-            url: isDe ? preset.bookingUrl.de : preset.bookingUrl.en,
+            label: pickText(preset.bookingUrl.label, lang),
+            url: (isDe ? preset.bookingUrl.de : preset.bookingUrl.en) || preset.bookingUrl.en,
           },
         ]
       : [];
@@ -321,6 +322,132 @@ function getDentalReply(
   };
 }
 
+function getShahinReply(query: string, lang: ChatLanguage): ChatAssistantReply {
+  const isFa = lang === 'fa';
+  const preset = CHATBOT_PRESETS.shahin;
+  const waLink: AssistantLink[] = preset.whatsappUrl
+    ? [{ label: isFa ? 'واتساپ پذیرش هارلی استریت' : 'WhatsApp Harley Street Desk', url: preset.whatsappUrl }]
+    : [];
+
+  // 1. Academy / VTCT Level 7 / CPD Courses / Eligibility
+  if (
+    includesAny(query, [
+      'vtct',
+      'level 7',
+      'diploma',
+      'eligib',
+      'cpd',
+      'course',
+      'train',
+      'academy',
+      'doctor',
+      'dentist',
+      'nurse',
+      'midwi',
+      'pharmac',
+      'prospectus',
+      'آکادمی',
+      'دوره',
+      'دیپلم',
+      'پزشک',
+      'دندانپزشک',
+      'پرستار',
+      'ماما',
+      'داروساز',
+      'کاتالوگ',
+      'واجد',
+    ])
+  ) {
+    return {
+      text: isFa
+        ? '**آکادمی زیبایی شاهین (۲ هارلی استریت):**\n• **دیپلم VTCT Level 7** و بررسی رایگان واجد شرایط بودن ویژه پزشکان، دندانپزشکان، پرستاران، ماماها و داروسازان.\n• **دوره‌های عملی بوتاکس و فیلر با اعتبار CPD** زیر نظر پزشک روی مدل زنده.\n• برای دریافت **کاتالوگ و مشاوره رایگان دوره**، فرم تماس ۳۰ ثانیه‌ای زیر را پر کنید یا مستقیم در واتساپ پیام دهید.'
+        : '**Shahin Aesthetic Academy (2 Harley Street, London):**\n• **VTCT Level 7 Diploma** pathway + complimentary Level 7 Eligibility Review for Doctors, Dentists, Nurses, Midwives & Pharmacists.\n• **Doctor-led CPD-accredited hands-on Botox & Dermal Filler courses** with live clinical models.\n• Request your **Free Course Consultation & Prospectus** via the 30-second callback card below or WhatsApp.',
+      source: 'fallback',
+      openCallbackForm: true,
+      links: waLink,
+    };
+  }
+
+  // 2. Clinic Treatments / £50 Consultation / Deposit
+  if (
+    includesAny(query, [
+      'clinic',
+      'treat',
+      'anti-wrinkle',
+      'wrinkle',
+      'filler',
+      'profhilo',
+      'polynucleot',
+      'biostim',
+      'prp',
+      'thread',
+      'fat',
+      '£50',
+      '50',
+      'consult',
+      'deposit',
+      'کلینیک',
+      'درمان',
+      'بوتاکس',
+      'فیلر',
+      'پروفایلو',
+      'پلی',
+      'بایواستیمولاتور',
+      'نخ',
+      'مشاوره',
+      'پوند',
+      'نوبت',
+    ])
+  ) {
+    return {
+      text: isFa
+        ? '**کلینیک زیبایی شاهین (۲ هارلی استریت، طبقه ۴):**\n• خدمات: تزریق ضدچروک، فیلر، اسکین‌بوسترها (**پروفایلو و پلی‌نوکلئوتید**)، **بایواستیمولاتورها**، **PRP**، **لیفت نخ** و **چربی‌سوز**.\n• **مشاوره ۳۰ دقیقه‌ای کلینیک: ۵۰ پوند** (۱۰۰٪ قابل کسر از هزینه درمان).\n• برای تأیید وقت و ودیعه ۵۰ پوندی، فرم زیر را پر کنید یا در واتساپ پیام دهید.'
+        : '**Shahin Harley Street Clinic Treatments:**\n• Anti-wrinkle injections, Dermal fillers, Skin boosters (**Profhilo & Polynucleotides**), **Biostimulators**, **PRP therapy**, **Threads** & **Fat dissolving**.\n• **30-Minute Clinic Consultation: £50** (100% deductible toward your treatment).\n• Confirm your appointment & deposit callback right below without leaving the chat.',
+      source: 'fallback',
+      openCallbackForm: true,
+      links: waLink,
+    };
+  }
+
+  // 3. Hours / Address / Contact / Booking
+  if (
+    includesAny(query, [
+      'hour',
+      'open',
+      'time',
+      'where',
+      'address',
+      'harley',
+      'phone',
+      'email',
+      'whatsapp',
+      'book',
+      'callback',
+      'ساعت',
+      'آدرس',
+      'تلفن',
+      'واتساپ',
+      'رزرو',
+      'تماس',
+    ])
+  ) {
+    return {
+      text: isFa
+        ? '**آکادمی و کلینیک زیبایی شاهین**\n• آدرس: ۲ هارلی استریت، طبقه چهارم، لندن W1G 9PA\n• ساعات کاری: دوشنبه تا شنبه، ۹:۰۰ تا ۱۸:۰۰\n• تلفن: 020 7167 3437 · ایمیل: info@shahin.org.uk\nمی‌توانید همین‌جا درخواست تماس ۳۰ ثانیه‌ای ثبت کنید.'
+        : '**Shahin Aesthetic Academy & Clinic**\n• Address: 2 Harley Street, 4th Floor, London W1G 9PA, UK\n• Hours: Monday–Saturday, 09:00–18:00\n• Phone: 020 7167 3437 · Email: info@shahin.org.uk\nSubmit the 30-second callback card below or message us on WhatsApp.',
+      source: 'fallback',
+      openCallbackForm: true,
+      links: waLink,
+    };
+  }
+
+  return {
+    text: CHATBOT_PRESETS.shahin.greeting[lang] || CHATBOT_PRESETS.shahin.greeting.en,
+    source: 'fallback',
+    links: waLink,
+  };
+}
+
 function getPortfolioReply(query: string): ChatAssistantReply {
   if (
     includesAny(query, [
@@ -516,5 +643,7 @@ export function getFallbackReply(
       return getSalonReply(normalized);
     case 'chauffeur':
       return getChauffeurReply(normalized);
+    case 'shahin':
+      return getShahinReply(normalized, language);
   }
 }

@@ -4,13 +4,19 @@ export type PresetId =
   | 'jovanovic'
   | 'fieltsch'
   | 'salon'
-  | 'chauffeur';
+  | 'chauffeur'
+  | 'shahin';
 
-export type ChatLanguage = 'en' | 'de';
+export type ChatLanguage = 'en' | 'de' | 'fa';
 
 export interface LocalizedText {
   en: string;
-  de: string;
+  de?: string;
+  fa?: string;
+}
+
+export function pickText(text: LocalizedText, lang: ChatLanguage): string {
+  return text[lang] || text.en;
 }
 
 export interface PresetQuickChip {
@@ -32,6 +38,7 @@ export interface LeadRecord {
   priority: 'urgent' | 'booking' | 'inquiry';
   status: 'new' | 'pending-callback' | 'completed';
   source: 'live-visitor' | 'after-hours-sample';
+  segment?: 'academy' | 'clinic';
   extraContext?: string;
 }
 
@@ -51,18 +58,22 @@ export interface ChatbotPreset {
   assistantName: string;
   tagline: LocalizedText;
   location: string;
-  category: 'portfolio' | 'dental' | 'beauty' | 'luxury-mobility';
+  category: 'portfolio' | 'dental' | 'beauty' | 'luxury-mobility' | 'aesthetics';
   hasBilingual: boolean;
+  secondaryLanguage?: 'de' | 'fa';
   defaultLanguage: ChatLanguage;
+  themeMode?: 'obsidian' | 'harley-ivory';
   accentHex: string;
   badgeText: LocalizedText;
   greeting: LocalizedText;
   openingHours: LocalizedText;
   phoneDisplay: string;
   emailDisplay?: string;
+  whatsappUrl?: string;
   bookingUrl?: {
     en: string;
-    de: string;
+    de?: string;
+    fa?: string;
     label: LocalizedText;
     platform: string;
   };
@@ -89,6 +100,7 @@ export const PRESET_ORDER: PresetId[] = [
   'fieltsch',
   'salon',
   'chauffeur',
+  'shahin',
 ];
 
 export function isPresetId(value: string | null | undefined): value is PresetId {
@@ -985,6 +997,240 @@ export const CHATBOT_PRESETS: Record<PresetId, ChatbotPreset> = {
         status: 'new',
         source: 'after-hours-sample',
         extraContext: 'Est. Charter: £760 · Priority Dispatch',
+      },
+    ],
+  },
+
+  shahin: {
+    id: 'shahin',
+    shortLabel: 'Shahin Harley St',
+    categoryLabel: {
+      en: 'Harley Street · Academy & Clinic',
+      de: 'Harley Street · Akademie & Klinik',
+      fa: 'هارلی استریت · آکادمی و کلینیک',
+    },
+    businessName: 'Shahin Aesthetic Academy & Clinic',
+    assistantName: 'Shahin Harley Street Concierge',
+    tagline: {
+      en: '2 Harley Street, London · VTCT Level 7 Aesthetic Training & Doctor-Led Facial Rejuvenation',
+      fa: '۲ هارلی استریت، لندن · آموزش تخصصی VTCT Level 7 و درمان‌های زیبایی پزشک‌محور',
+    },
+    location: '2 Harley Street, 4th Floor, London W1G 9PA, UK',
+    category: 'aesthetics',
+    hasBilingual: true,
+    secondaryLanguage: 'fa',
+    defaultLanguage: 'en',
+    themeMode: 'harley-ivory',
+    accentHex: '#B5904B',
+    badgeText: {
+      en: '2 Harley Street · VTCT Level 7 Academy & Clinic',
+      fa: '۲ هارلی استریت · آکادمی VTCT Level 7 و کلینیک',
+    },
+    greeting: {
+      en: 'Welcome to Shahin Aesthetic Academy & Clinic at 2 Harley Street, London. Are you enquiring about our VTCT Level 7 / CPD medical aesthetic training for practitioners, or booking a £50 clinic treatment consultation?',
+      fa: 'به آکادمی و کلینیک زیبایی شاهین در ۲ هارلی استریت لندن خوش آمدید. آیا درباره دوره‌های آموزشی VTCT Level 7 و CPD برای پزشکان/پرستاران سؤال دارید یا قصد رزرو مشاوره ۵۰ پوندی کلینیک را دارید؟',
+    },
+    openingHours: {
+      en: 'Monday – Saturday, 09:00 – 18:00 · 2 Harley Street, 4th Floor, London W1G 9PA',
+      fa: 'دوشنبه تا شنبه، ۹:۰۰ تا ۱۸:۰۰ · ۲ هارلی استریت، طبقه چهارم، لندن W1G 9PA',
+    },
+    phoneDisplay: '020 7167 3437',
+    emailDisplay: 'info@shahin.org.uk',
+    whatsappUrl: 'https://wa.me/message/2WYGSSZ2JV3VN1',
+    bookingUrl: {
+      en: 'https://wa.me/message/2WYGSSZ2JV3VN1',
+      fa: 'https://wa.me/message/2WYGSSZ2JV3VN1',
+      label: {
+        en: 'WhatsApp Harley Street Desk',
+        fa: 'واتساپ پذیرش هارلی استریت',
+      },
+      platform: 'WhatsApp Concierge',
+    },
+    insuranceSummary: {
+      en: 'Academy: VTCT Level 7 Diploma & CPD-accredited hands-on Botox/Filler training for Doctors, Dentists, Nurses, Midwives & Pharmacists.',
+      fa: 'آکادمی: دیپلم VTCT Level 7 و دوره‌های عملی بوتاکس و فیلر با اعتبار CPD ویژه پزشکان، دندانپزشکان، پرستاران، ماماها و داروسازان.',
+    },
+    accessibilityNote: {
+      en: 'Clinic: 30-Min Consultation (£50, deductible toward treatment) · Anti-wrinkle, Dermal Fillers, Profhilo & Polynucleotides, Biostimulators, PRP, Threads & Fat Dissolving.',
+      fa: 'کلینیک: مشاوره ۳۰ دقیقه‌ای (۵۰ پوند، قابل کسر از هزینه درمان) · تزریق ضدچروک، فیلر، پروفایلو و پلی‌نوکلئوتید، بایواستیمولاتور، PRP، لیفت نخ و چربی‌سوز.',
+    },
+    pricingOrRoutes: [
+      {
+        id: 'vtct-level-7',
+        label: {
+          en: 'VTCT Level 7 Diploma Pathway',
+          fa: 'مسیر دیپلم VTCT Level 7',
+        },
+        detail: {
+          en: 'Doctors, Dentists, Nurses, Midwives & Pharmacists · Eligibility Review + Free Consultation',
+          fa: 'ویژه پزشکان، دندانپزشکان، پرستاران، ماماها و داروسازان · بررسی واجد شرایط بودن',
+        },
+        price: 'Free Review',
+        durationOrCapacity: 'Academy Pathway · Prospectus',
+      },
+      {
+        id: 'cpd-hands-on',
+        label: {
+          en: 'Doctor-Led CPD Botox & Dermal Filler Courses',
+          fa: 'دوره‌های عملی بوتاکس و فیلر (CPD)',
+        },
+        detail: {
+          en: 'Small-group Harley Street hands-on clinical training with live models',
+          fa: 'آموزش عملی با مدل زنده زیر نظر پزشک در هارلی استریت',
+        },
+        price: 'CPD Accredited',
+        durationOrCapacity: 'Hands-On Training',
+      },
+      {
+        id: 'clinic-consult',
+        label: {
+          en: '30-Min Harley Street Clinic Consultation',
+          fa: 'مشاوره ۳۰ دقیقه‌ای کلینیک هارلی استریت',
+        },
+        detail: {
+          en: '£50 deposit — 100% deductible toward your chosen treatment',
+          fa: 'ودیعه ۵۰ پوندی — قابل کسر کامل از هزینه درمان',
+        },
+        price: '£50 Deductible',
+        durationOrCapacity: '30 Mins · Deposit',
+      },
+      {
+        id: 'skin-boosters',
+        label: {
+          en: 'Profhilo, Polynucleotides, Biostimulators & PRP',
+          fa: 'پروفایلو، پلی‌نوکلئوتید، بایواستیمولاتور و PRP',
+        },
+        detail: {
+          en: 'Plus Anti-wrinkle, Dermal Fillers, Threads & Fat Dissolving',
+          fa: 'همراه با تزریق ضدچروک، فیلر، نخ و مزوتراپی چربی‌سوز',
+        },
+        price: 'Bespoke Plan',
+        durationOrCapacity: 'Clinic Treatments',
+      },
+    ],
+    quickChips: [
+      {
+        id: 'shahin-vtct',
+        label: {
+          en: 'VTCT Level 7 & Eligibility',
+          fa: 'دیپلم VTCT Level 7 و شرایط',
+        },
+        prompt: {
+          en: 'Tell me about the VTCT Level 7 Diploma pathway, eligibility for medical professionals, and free course consultation.',
+          fa: 'درباره دوره VTCT Level 7، شرایط ثبت‌نام کادر درمان و مشاوره رایگان توضیح دهید.',
+        },
+      },
+      {
+        id: 'shahin-cpd',
+        label: {
+          en: 'CPD Botox & Filler Courses',
+          fa: 'دوره‌های عملی بوتاکس و فیلر',
+        },
+        prompt: {
+          en: 'What doctor-led CPD-accredited Botox and Dermal Filler hands-on courses do you offer?',
+          fa: 'چه دوره‌های عملی بوتاکس و فیلر با اعتبار CPD برگزار می‌کنید؟',
+        },
+      },
+      {
+        id: 'shahin-clinic',
+        label: {
+          en: 'Clinic Treatments & £50 Consult',
+          fa: 'درمان‌های کلینیک و مشاوره ۵۰ پوندی',
+        },
+        prompt: {
+          en: 'Tell me about your clinic treatments (Profhilo, Polynucleotides, Biostimulators, PRP, Threads) and the £50 deductible consultation.',
+          fa: 'درباره درمان‌های کلینیک (پروفایلو، پلی‌نوکلئوتید، PRP، نخ) و مشاوره ۵۰ پوندی توضیح دهید.',
+        },
+      },
+      {
+        id: 'shahin-cb',
+        label: {
+          en: '30s Booking / Prospectus Callback',
+          fa: 'رزرو سریع / دریافت کاتالوگ',
+        },
+        prompt: {
+          en: 'I would like to arrange a 30-second callback for an Academy prospectus or Harley Street clinic consultation.',
+          fa: 'می‌خواهم درخواست تماس ۳۰ ثانیه‌ای برای کاتالوگ آکادمی یا نوبت کلینیک ثبت کنم.',
+        },
+        action: 'callback',
+      },
+    ],
+    callbackTitle: {
+      en: '30-Second Harley Street Callback / Deposit Request',
+      fa: 'درخواست تماس ۳۰ ثانیه‌ای هارلی استریت',
+    },
+    callbackSubtitle: {
+      en: 'Specify Academy (Level 7 / CPD Prospectus) or Clinic (£50 Consultation / Treatment) — our team responds promptly.',
+      fa: 'لطفاً مشخص کنید برای آکادمی (Level 7 / CPD) یا کلینیک (مشاوره ۵۰ پوندی) پیام می‌گذارید.',
+    },
+    callbackPlaceholder: {
+      en: 'e.g. GMC Doctor — VTCT Level 7 Eligibility Review OR Clinic: Profhilo + £50 Consult',
+      fa: 'مثلاً: پزشک هستم — بررسی شرایط VTCT Level 7 یا رزرو مشاوره ۵۰ پوندی کلینیک',
+    },
+    guardrailsNote: {
+      en: 'Medical Governance: Information & booking concierge only — clinical suitability and treatment plans are assessed in person by our Harley Street practitioners.',
+      fa: 'حاکمیت پزشکی: این دستیار فقط برای اطلاعات و رزرو نوبت است — ارزیابی پزشکی و برنامه درمان حضوری توسط پزشکان کلینیک انجام می‌شود.',
+    },
+    sampleMorningDigest: [
+      {
+        id: 'sha-seed-1',
+        presetId: 'shahin',
+        name: 'Dr. Parisa Rahimi (GDC Dentist)',
+        phone: '+44 7700 900314',
+        inquiry: 'Requesting VTCT Level 7 Diploma eligibility review & next London hands-on cohort dates.',
+        preferredLang: 'fa',
+        timestamp: '07:50 AM',
+        isoTime: '2026-12-18T07:50:00Z',
+        priority: 'booking',
+        status: 'pending-callback',
+        source: 'after-hours-sample',
+        segment: 'academy',
+        extraContext: 'Academy Delegate · Prospectus + Free Course Consult',
+      },
+      {
+        id: 'sha-seed-2',
+        presetId: 'shahin',
+        name: 'Claire Kensington',
+        phone: '+44 7700 900628',
+        inquiry: 'Booking 30-Min Clinic Consultation (£50 deductible) for Profhilo & Polynucleotides under-eye plan.',
+        preferredLang: 'en',
+        timestamp: '07:22 AM',
+        isoTime: '2026-12-18T07:22:00Z',
+        priority: 'booking',
+        status: 'new',
+        source: 'after-hours-sample',
+        segment: 'clinic',
+        extraContext: 'Harley Street Clinic Patient · £50 Deposit Ready',
+      },
+      {
+        id: 'sha-seed-3',
+        presetId: 'shahin',
+        name: 'Hannah Okafor (NMC Registered Nurse)',
+        phone: '+44 7700 900845',
+        inquiry: 'Enquiring about doctor-led CPD Botox & Dermal Filler foundation course syllabus.',
+        preferredLang: 'en',
+        timestamp: '06:40 AM',
+        isoTime: '2026-12-18T06:40:00Z',
+        priority: 'inquiry',
+        status: 'pending-callback',
+        source: 'after-hours-sample',
+        segment: 'academy',
+        extraContext: 'Academy Delegate · Nurse Prescriber Pathway',
+      },
+      {
+        id: 'sha-seed-4',
+        presetId: 'shahin',
+        name: 'Nadia Farhadi',
+        phone: '+44 7700 900511',
+        inquiry: 'سؤال درباره لیفت با نخ و بایواستیمولاتور و رزرو وقت مشاوره روز شنبه در هارلی استریت.',
+        preferredLang: 'fa',
+        timestamp: '06:05 AM',
+        isoTime: '2026-12-18T06:05:00Z',
+        priority: 'inquiry',
+        status: 'new',
+        source: 'after-hours-sample',
+        segment: 'clinic',
+        extraContext: 'Harley Street Clinic Patient · Farsi Preferred',
       },
     ],
   },

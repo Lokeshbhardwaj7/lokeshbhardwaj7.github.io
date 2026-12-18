@@ -1,6 +1,7 @@
 import {
   CHATBOT_PRESETS,
   ChatLanguage,
+  pickText,
   PresetId,
   PresetQuickChip,
 } from '../data/chatbotPresets';
@@ -12,15 +13,16 @@ function hasAny(text: string, terms: string[]): boolean {
 function buildChip(
   id: string,
   enLabel: string,
-  deLabel: string,
+  altLabel: string,
   enPrompt: string,
-  dePrompt: string,
-  action?: PresetQuickChip['action']
+  altPrompt: string,
+  action?: PresetQuickChip['action'],
+  altLang: 'de' | 'fa' = 'de'
 ): PresetQuickChip {
   return {
     id,
-    label: { en: enLabel, de: deLabel },
-    prompt: { en: enPrompt, de: dePrompt },
+    label: altLang === 'fa' ? { en: enLabel, fa: altLabel } : { en: enLabel, de: altLabel },
+    prompt: altLang === 'fa' ? { en: enPrompt, fa: altPrompt } : { en: enPrompt, de: altPrompt },
     action,
   };
 }
@@ -397,11 +399,73 @@ export function getSmartFollowUpChips(
         ),
       ];
     }
+  } else if (presetId === 'shahin') {
+    if (hasAny(combined, ['vtct', 'level 7', 'cpd', 'academy', 'doctor', 'nurse', 'دیپلم', 'دوره', 'آکادمی'])) {
+      candidates = [
+        buildChip(
+          'dyn-sha-cpd',
+          'CPD Botox & Filler Courses',
+          'دوره‌های عملی بوتاکس و فیلر',
+          'What doctor-led CPD-accredited Botox and Dermal Filler hands-on courses do you offer?',
+          'چه دوره‌های عملی بوتاکس و فیلر با اعتبار CPD برگزار می‌کنید؟',
+          undefined,
+          'fa'
+        ),
+        buildChip(
+          'dyn-sha-clinic',
+          'Clinic Treatments & £50 Consult',
+          'درمان‌های کلینیک و مشاوره ۵۰ پوندی',
+          'Tell me about your clinic treatments (Profhilo, Polynucleotides, Biostimulators, PRP, Threads) and the £50 deductible consultation.',
+          'درباره درمان‌های کلینیک (پروفایلو، پلی‌نوکلئوتید، PRP، نخ) و مشاوره ۵۰ پوندی توضیح دهید.',
+          undefined,
+          'fa'
+        ),
+        buildChip(
+          'dyn-sha-cb',
+          'Request Free Course Consult',
+          'درخواست مشاوره رایگان دوره',
+          'I would like a free VTCT Level 7 eligibility review and course prospectus.',
+          'می‌خواهم درخواست بررسی شرایط VTCT Level 7 و کاتالوگ دوره را ثبت کنم.',
+          'callback',
+          'fa'
+        ),
+      ];
+    } else {
+      candidates = [
+        buildChip(
+          'dyn-sha-vtct',
+          'VTCT Level 7 Pathway',
+          'مسیر دیپلم VTCT Level 7',
+          'Tell me about the VTCT Level 7 Diploma pathway, eligibility for medical professionals, and free course consultation.',
+          'درباره دوره VTCT Level 7، شرایط ثبت‌نام کادر درمان و مشاوره رایگان توضیح دهید.',
+          undefined,
+          'fa'
+        ),
+        buildChip(
+          'dyn-sha-hours',
+          'Harley St Hours & WhatsApp',
+          'ساعات کاری و واتساپ هارلی استریت',
+          'What are your Harley Street clinic hours, phone number, and WhatsApp link?',
+          'ساعات کاری، شماره تلفن و لینک واتساپ کلینیک هارلی استریت چیست؟',
+          undefined,
+          'fa'
+        ),
+        buildChip(
+          'dyn-sha-deposit',
+          'Book £50 Consult / Callback',
+          'رزرو مشاوره ۵۰ پوندی',
+          'I would like to book the 30-minute £50 deductible clinic consultation.',
+          'می‌خواهم نوبت مشاوره ۳۰ دقیقه‌ای ۵۰ پوندی کلینیک را رزرو کنم.',
+          'callback',
+          'fa'
+        ),
+      ];
+    }
   }
 
   // Filter out chips whose prompt was already asked in this session
   const fresh = candidates.filter((chip) => {
-    const promptKey = chip.prompt[language].toLowerCase().slice(0, 28);
+    const promptKey = pickText(chip.prompt, language).toLowerCase().slice(0, 28);
     return !askedJoined.includes(promptKey);
   });
 
@@ -412,7 +476,7 @@ export function getSmartFollowUpChips(
   // Fallback to remaining default preset chips if user explored most topics
   const defaults = CHATBOT_PRESETS[presetId].quickChips;
   const remainingDefaults = defaults.filter((chip) => {
-    const promptKey = chip.prompt[language].toLowerCase().slice(0, 28);
+    const promptKey = pickText(chip.prompt, language).toLowerCase().slice(0, 28);
     return !askedJoined.includes(promptKey);
   });
 

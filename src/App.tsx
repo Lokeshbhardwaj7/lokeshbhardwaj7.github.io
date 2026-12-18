@@ -38,7 +38,7 @@ function readStudioRouteState(): {
   const preset = resolveDemoPresetFromSearch(window.location.search);
   const rawLang = params.get('lang')?.trim().toLowerCase();
   const lang: ChatLanguage | undefined =
-    rawLang === 'de' ? 'de' : rawLang === 'en' ? 'en' : undefined;
+    rawLang === 'de' ? 'de' : rawLang === 'fa' ? 'fa' : rawLang === 'en' ? 'en' : undefined;
   const embed = params.get('embed') === '1';
   const urlKey = params.get('key')?.trim() || undefined;
   const studioMode = params.get('studio') === '1';

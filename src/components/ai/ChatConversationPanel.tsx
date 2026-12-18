@@ -17,6 +17,7 @@ import {
 import {
   CHATBOT_PRESETS,
   ChatLanguage,
+  pickText,
   PresetId,
   PresetQuickChip,
 } from '../../data/chatbotPresets';
@@ -50,7 +51,7 @@ interface ChatConversationPanelProps {
   externalPromptTrigger?: { id: number; text: string; openCallback?: boolean; prefillInquiry?: string } | null;
 }
 
-function renderFormattedText(text: string): React.ReactNode {
+function renderFormattedText(text: string, isLight = false): React.ReactNode {
   const lines = text.split('\n');
   return lines.map((line, lineIdx) => {
     const segments = line.split(/(\*\*[^*]+\*\*)/g);
@@ -59,7 +60,10 @@ function renderFormattedText(text: string): React.ReactNode {
         {segments.map((seg, segIdx) => {
           if (seg.startsWith('**') && seg.endsWith('**')) {
             return (
-              <strong key={segIdx} className="font-semibold text-[#F5F3EE]">
+              <strong
+                key={segIdx}
+                className={`font-semibold ${isLight ? 'text-[#0F172A]' : 'text-[#F5F3EE]'}`}
+              >
                 {seg.slice(2, -2)}
               </strong>
             );
@@ -92,13 +96,16 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
   externalPromptTrigger,
 }) => {
   const preset = CHATBOT_PRESETS[presetId];
+  const secondaryLang = preset.secondaryLanguage ?? 'de';
   const isDe = preset.hasBilingual && language === 'de';
+  const isFa = preset.hasBilingual && language === 'fa';
+  const isHarley = preset.themeMode === 'harley-ivory';
 
   const [messages, setMessages] = useState<ChatUIEntry[]>(() => [
     {
       id: `greet-${presetId}-${language}`,
       role: 'assistant',
-      content: preset.greeting[language],
+      content: pickText(preset.greeting, language),
       timestamp: formatNowTime(),
     },
   ]);
@@ -128,7 +135,7 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
       {
         id: `greet-${presetId}-${language}-${Date.now()}`,
         role: 'assistant',
-        content: activePreset.greeting[language],
+        content: pickText(activePreset.greeting, language),
         timestamp: formatNowTime(),
       },
     ]);
@@ -223,7 +230,7 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
     if (chip.action === 'callback') {
       setShowCallbackForm(true);
     }
-    void dispatchMessage(chip.prompt[language]);
+    void dispatchMessage(pickText(chip.prompt, language));
   };
 
   const handleCallbackSubmit = async (e: React.FormEvent) => {
@@ -234,7 +241,9 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
       setCbError(
         isDe
           ? 'Bitte Name, Telefonnummer und kurzes Anliegen ausfüllen.'
-          : 'Please complete your name, phone/WhatsApp, and short inquiry.'
+          : isFa
+            ? 'لطفاً نام، شماره تماس/واتساپ و موضوع درخواست را وارد کنید.'
+            : 'Please complete your name, phone/WhatsApp, and short inquiry.'
       );
       return;
     }
@@ -255,7 +264,9 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
 
     const confirmSummary = isDe
       ? `Rückrufanfrage erfasst (${lead.timestamp}) für **${lead.name}** (${lead.phone}). Unser Team sieht Ihre Anfrage sofort im **Staff Morning Digest**${webhookSent ? ' und per E-Mail-Benachrichtigung' : ''}.`
-      : `Callback captured (${lead.timestamp}) for **${lead.name}** (${lead.phone}). This lead is now live inside the **Staff Morning Digest**${webhookSent ? ' and synced to reception' : ''}.`;
+      : isFa
+        ? `درخواست تماس شما (${lead.timestamp}) برای **${lead.name}** (${lead.phone}) ثبت شد و هم‌اکنون در **Staff Morning Digest** قابل مشاهده است${webhookSent ? ' و به پذیرش ارسال شد' : ''}.`
+        : `Callback captured (${lead.timestamp}) for **${lead.name}** (${lead.phone}). This lead is now live inside the **Staff Morning Digest**${webhookSent ? ' and synced to reception' : ''}.`;
 
     setCbSubmittedNote(lead.id);
     setMessages((prev) => [
@@ -271,41 +282,72 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
 
   const bookingHref =
     preset.bookingUrl && preset.bookingUrl.en !== '#quick-callback'
-      ? isDe
-        ? preset.bookingUrl.de
-        : preset.bookingUrl.en
+      ? (isDe ? preset.bookingUrl.de : isFa ? preset.bookingUrl.fa : preset.bookingUrl.en) ||
+        preset.bookingUrl.en
       : null;
 
   return (
     <div
       data-lenis-prevent="true"
-      className={`flex flex-col overflow-hidden rounded-3xl border border-[#F5F3EE]/14 bg-[#0B0D11] shadow-[0_24px_80px_rgba(0,0,0,0.65)] ${
+      className={`flex flex-col overflow-hidden rounded-3xl border ${
+        isHarley
+          ? 'border-[#111827]/12 bg-white shadow-[0_24px_60px_rgba(15,23,42,0.08)]'
+          : 'border-[#F5F3EE]/14 bg-[#0B0D11] shadow-[0_24px_80px_rgba(0,0,0,0.65)]'
+      } ${
         compact
           ? 'h-[min(590px,calc(100dvh-110px))]'
           : 'h-[min(640px,calc(100dvh-235px))] min-h-[440px] lg:h-[min(680px,calc(100vh-170px))] lg:min-h-[520px]'
       }`}
     >
       {/* Header */}
-      <div className="shrink-0 border-b border-[#F5F3EE]/10 bg-[#080A0E] px-4 py-3.5 sm:px-5">
+      <div
+        className={`shrink-0 border-b px-4 py-3.5 sm:px-5 ${
+          isHarley
+            ? 'border-[#111827]/10 bg-[#FAF8F4]'
+            : 'border-[#F5F3EE]/10 bg-[#080A0E]'
+        }`}
+      >
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <span
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#F5F3EE]/15 bg-[#12161E]"
-              style={{ color: preset.accentHex }}
+              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${
+                isHarley
+                  ? 'border-[#B5904B]/35 bg-white text-[#0F172A]'
+                  : 'border-[#F5F3EE]/15 bg-[#12161E]'
+              }`}
+              style={isHarley ? undefined : { color: preset.accentHex }}
             >
               <Bot className="h-5 w-5" />
             </span>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h3 className="truncate text-sm font-semibold text-[#F5F3EE]">
+                <h3
+                  className={`truncate text-sm font-semibold ${
+                    isHarley ? 'text-[#0F172A]' : 'text-[#F5F3EE]'
+                  }`}
+                >
                   {preset.assistantName}
                 </h3>
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                <span
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] ${
+                    isHarley
+                      ? 'border-[#B5904B]/40 bg-[#B5904B]/12 text-[#8C6D32]'
+                      : 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
+                  }`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      isHarley ? 'bg-[#B5904B]' : 'bg-emerald-400'
+                    }`}
+                  />
                   {showEngineBadge && lastEngine === 'gemini' ? 'Gemini 2.5' : 'Online'}
                 </span>
               </div>
-              <p className="mt-0.5 truncate font-mono text-[11px] text-[#98A0AD]">
+              <p
+                className={`mt-0.5 truncate font-mono text-[11px] ${
+                  isHarley ? 'text-[#475569]' : 'text-[#98A0AD]'
+                }`}
+              >
                 {preset.businessName} · {preset.location}
               </p>
             </div>
@@ -314,7 +356,11 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
           <div className="flex shrink-0 items-center gap-1.5">
             {preset.hasBilingual && onLanguageChange && (
               <div
-                className="inline-flex items-center rounded-lg border border-[#F5F3EE]/12 bg-[#12161E] p-0.5 font-mono text-[11px]"
+                className={`inline-flex items-center rounded-lg border p-0.5 font-mono text-[11px] ${
+                  isHarley
+                    ? 'border-[#111827]/15 bg-white'
+                    : 'border-[#F5F3EE]/12 bg-[#12161E]'
+                }`}
                 role="group"
                 aria-label="Toggle language"
               >
@@ -323,22 +369,30 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
                   onClick={() => onLanguageChange('en')}
                   className={`rounded-md px-2 py-1 transition-colors ${
                     language === 'en'
-                      ? 'bg-emerald-400 font-semibold text-[#060709]'
-                      : 'text-[#98A0AD] hover:text-[#F5F3EE]'
+                      ? isHarley
+                        ? 'bg-[#0F172A] font-semibold text-white'
+                        : 'bg-emerald-400 font-semibold text-[#060709]'
+                      : isHarley
+                        ? 'text-[#64748B] hover:text-[#0F172A]'
+                        : 'text-[#98A0AD] hover:text-[#F5F3EE]'
                   }`}
                 >
                   EN
                 </button>
                 <button
                   type="button"
-                  onClick={() => onLanguageChange('de')}
-                  className={`rounded-md px-2 py-1 transition-colors ${
-                    language === 'de'
-                      ? 'bg-emerald-400 font-semibold text-[#060709]'
-                      : 'text-[#98A0AD] hover:text-[#F5F3EE]'
+                  onClick={() => onLanguageChange(secondaryLang)}
+                  className={`rounded-md px-2 py-1 uppercase transition-colors ${
+                    language === secondaryLang
+                      ? isHarley
+                        ? 'bg-[#0F172A] font-semibold text-white'
+                        : 'bg-emerald-400 font-semibold text-[#060709]'
+                      : isHarley
+                        ? 'text-[#64748B] hover:text-[#0F172A]'
+                        : 'text-[#98A0AD] hover:text-[#F5F3EE]'
                   }`}
                 >
-                  DE
+                  {secondaryLang.toUpperCase()}
                 </button>
               </div>
             )}
@@ -364,12 +418,16 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
               onClick={() => setShowCallbackForm((prev) => !prev)}
               className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10px] font-medium transition-colors ${
                 showCallbackForm
-                  ? 'border-emerald-400/50 bg-emerald-400/15 text-emerald-200'
-                  : 'border-[#F5F3EE]/12 bg-[#12161E] text-[#CBD2DC] hover:border-emerald-400/40 hover:text-emerald-300'
+                  ? isHarley
+                    ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                    : 'border-emerald-400/50 bg-emerald-400/15 text-emerald-200'
+                  : isHarley
+                    ? 'border-[#111827]/15 bg-white text-[#1E293B] hover:border-[#B5904B]'
+                    : 'border-[#F5F3EE]/12 bg-[#12161E] text-[#CBD2DC] hover:border-emerald-400/40 hover:text-emerald-300'
               }`}
             >
-              <PhoneCall className="h-3 w-3 text-emerald-400" />
-              <span>{isDe ? '30s Rückruf' : '30s Callback'}</span>
+              <PhoneCall className={`h-3 w-3 ${isHarley ? 'text-[#B5904B]' : 'text-emerald-400'}`} />
+              <span>{isDe ? '30s Rückruf' : isFa ? 'تماس ۳۰ ثانیه‌ای' : '30s Callback'}</span>
             </button>
 
             {bookingHref && (
@@ -377,7 +435,11 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
                 href={bookingHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-full border border-[#F5F3EE]/12 bg-[#12161E] px-2.5 py-1 font-mono text-[10px] text-[#D6C3A5] transition-colors hover:border-[#D6C3A5]/45"
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[10px] transition-colors ${
+                  isHarley
+                    ? 'border-[#B5904B]/40 bg-[#B5904B]/10 text-[#7A5E28] hover:bg-[#B5904B] hover:text-white'
+                    : 'border-[#F5F3EE]/12 bg-[#12161E] text-[#D6C3A5] hover:border-[#D6C3A5]/45'
+                }`}
               >
                 <CalendarCheck2 className="h-3 w-3" />
                 <span>{preset.bookingUrl?.platform}</span>
@@ -404,13 +466,26 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
       <div
         ref={scrollRef}
         data-lenis-prevent="true"
-        className="flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5"
+        dir={isFa ? 'rtl' : 'ltr'}
+        className={`flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5 ${
+          isHarley ? 'bg-white' : ''
+        }`}
       >
-        {/* Clinical Guardrail Notice for Dental Clinics */}
+        {/* Clinical Guardrail Notice */}
         {preset.guardrailsNote && (
-          <div className="flex items-start gap-2 rounded-xl border border-amber-400/20 bg-amber-500/[0.06] px-3 py-2 text-[11px] leading-relaxed text-amber-200/90">
-            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300" />
-            <span>{preset.guardrailsNote[language]}</span>
+          <div
+            className={`flex items-start gap-2 rounded-xl border px-3 py-2 text-[11px] leading-relaxed ${
+              isHarley
+                ? 'border-[#B5904B]/35 bg-[#FAF8F4] text-[#475569]'
+                : 'border-amber-400/20 bg-amber-500/[0.06] text-amber-200/90'
+            }`}
+          >
+            <AlertTriangle
+              className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
+                isHarley ? 'text-[#B5904B]' : 'text-amber-300'
+              }`}
+            />
+            <span>{pickText(preset.guardrailsNote, language)}</span>
           </div>
         )}
 
@@ -424,8 +499,12 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
               <span
                 className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border ${
                   isUser
-                    ? 'border-emerald-400/30 bg-emerald-500/15 text-emerald-300'
-                    : 'border-[#F5F3EE]/12 bg-[#12161E] text-[#D6C3A5]'
+                    ? isHarley
+                      ? 'border-[#0F172A]/20 bg-[#0F172A] text-white'
+                      : 'border-emerald-400/30 bg-emerald-500/15 text-emerald-300'
+                    : isHarley
+                      ? 'border-[#B5904B]/35 bg-[#FAF8F4] text-[#8C6D32]'
+                      : 'border-[#F5F3EE]/12 bg-[#12161E] text-[#D6C3A5]'
                 }`}
               >
                 {isUser ? <User className="h-3.5 w-3.5" /> : <Bot className="h-3.5 w-3.5" />}
@@ -434,21 +513,33 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
               <div
                 className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed ${
                   isUser
-                    ? 'rounded-tr-sm bg-[#F5F3EE] font-medium text-[#060709]'
-                    : 'rounded-tl-sm border border-[#F5F3EE]/10 bg-[#12161E] text-[#D1D7E0]'
+                    ? isHarley
+                      ? 'rounded-tr-sm bg-[#0F172A] font-medium text-white'
+                      : 'rounded-tr-sm bg-[#F5F3EE] font-medium text-[#060709]'
+                    : isHarley
+                      ? 'rounded-tl-sm border border-[#111827]/10 bg-[#FAF8F4] text-[#1E293B]'
+                      : 'rounded-tl-sm border border-[#F5F3EE]/10 bg-[#12161E] text-[#D1D7E0]'
                 }`}
               >
-                <div>{renderFormattedText(msg.content)}</div>
+                <div>{renderFormattedText(msg.content, isHarley && !isUser)}</div>
 
                 {msg.links && msg.links.length > 0 && (
-                  <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-[#F5F3EE]/10 pt-2">
+                  <div
+                    className={`mt-2.5 flex flex-wrap gap-1.5 border-t pt-2 ${
+                      isHarley ? 'border-[#111827]/10' : 'border-[#F5F3EE]/10'
+                    }`}
+                  >
                     {msg.links.map((link) => (
                       <a
                         key={link.url + link.label}
                         href={link.url}
                         target={link.url.startsWith('mailto:') ? undefined : '_blank'}
                         rel={link.url.startsWith('mailto:') ? undefined : 'noopener noreferrer'}
-                        className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-1 font-mono text-[10px] text-emerald-300 transition-colors hover:bg-emerald-400 hover:text-[#060709]"
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 font-mono text-[10px] transition-colors ${
+                          isHarley
+                            ? 'border-[#B5904B]/45 bg-white text-[#7A5E28] hover:bg-[#0F172A] hover:text-white'
+                            : 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-400 hover:text-[#060709]'
+                        }`}
                       >
                         <span>{link.label}</span>
                         <ExternalLink className="h-2.5 w-2.5" />
@@ -459,7 +550,13 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
 
                 <div
                   className={`mt-1.5 flex items-center gap-1.5 font-mono text-[10px] ${
-                    isUser ? 'text-[#060709]/60' : 'text-[#666F7D]'
+                    isUser
+                      ? isHarley
+                        ? 'text-white/65'
+                        : 'text-[#060709]/60'
+                      : isHarley
+                        ? 'text-[#64748B]'
+                        : 'text-[#666F7D]'
                   }`}
                 >
                   <Clock className="h-2.5 w-2.5" />
@@ -472,13 +569,37 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
 
         {isTyping && (
           <div className="flex items-center gap-2.5">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#F5F3EE]/12 bg-[#12161E] text-[#D6C3A5]">
+            <span
+              className={`flex h-7 w-7 items-center justify-center rounded-lg border ${
+                isHarley
+                  ? 'border-[#B5904B]/35 bg-[#FAF8F4] text-[#8C6D32]'
+                  : 'border-[#F5F3EE]/12 bg-[#12161E] text-[#D6C3A5]'
+              }`}
+            >
               <Bot className="h-3.5 w-3.5" />
             </span>
-            <div className="inline-flex items-center gap-1.5 rounded-2xl rounded-tl-sm border border-[#F5F3EE]/10 bg-[#12161E] px-4 py-2.5">
-              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-emerald-400 [animation-delay:-0.2s]" />
-              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-emerald-400 [animation-delay:-0.1s]" />
-              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-emerald-400" />
+            <div
+              className={`inline-flex items-center gap-1.5 rounded-2xl rounded-tl-sm border px-4 py-2.5 ${
+                isHarley
+                  ? 'border-[#111827]/10 bg-[#FAF8F4]'
+                  : 'border-[#F5F3EE]/10 bg-[#12161E]'
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 animate-bounce rounded-full [animation-delay:-0.2s] ${
+                  isHarley ? 'bg-[#B5904B]' : 'bg-emerald-400'
+                }`}
+              />
+              <span
+                className={`h-1.5 w-1.5 animate-bounce rounded-full [animation-delay:-0.1s] ${
+                  isHarley ? 'bg-[#B5904B]' : 'bg-emerald-400'
+                }`}
+              />
+              <span
+                className={`h-1.5 w-1.5 animate-bounce rounded-full ${
+                  isHarley ? 'bg-[#B5904B]' : 'bg-emerald-400'
+                }`}
+              />
             </div>
           </div>
         )}
@@ -487,21 +608,37 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
         {showCallbackForm && (
           <form
             onSubmit={handleCallbackSubmit}
-            className="rounded-2xl border border-emerald-400/30 bg-[#0D1218] p-3.5 shadow-lg"
+            className={`rounded-2xl border p-3.5 shadow-lg ${
+              isHarley
+                ? 'border-[#B5904B]/45 bg-[#FAF8F4]'
+                : 'border-emerald-400/30 bg-[#0D1218]'
+            }`}
           >
             <div className="flex items-start justify-between gap-2">
               <div>
-                <p className="font-mono text-[10px] tracking-wider text-emerald-300 uppercase">
-                  {preset.callbackTitle[language]}
+                <p
+                  className={`font-mono text-[10px] tracking-wider uppercase ${
+                    isHarley ? 'text-[#8C6D32]' : 'text-emerald-300'
+                  }`}
+                >
+                  {pickText(preset.callbackTitle, language)}
                 </p>
-                <p className="mt-0.5 text-xs text-[#98A0AD]">
-                  {preset.callbackSubtitle[language]}
+                <p
+                  className={`mt-0.5 text-xs ${
+                    isHarley ? 'text-[#475569]' : 'text-[#98A0AD]'
+                  }`}
+                >
+                  {pickText(preset.callbackSubtitle, language)}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowCallbackForm(false)}
-                className="rounded-md p-1 text-[#98A0AD] hover:text-[#F5F3EE]"
+                className={`rounded-md p-1 ${
+                  isHarley
+                    ? 'text-[#64748B] hover:text-[#0F172A]'
+                    : 'text-[#98A0AD] hover:text-[#F5F3EE]'
+                }`}
                 aria-label="Hide callback form"
               >
                 <X className="h-3.5 w-3.5" />
@@ -514,44 +651,64 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
                   type="text"
                   value={cbName}
                   onChange={(e) => setCbName(e.target.value)}
-                  placeholder={isDe ? 'Ihr Name *' : 'Your Name *'}
+                  placeholder={isDe ? 'Ihr Name *' : isFa ? 'نام و نام خانوادگی *' : 'Your Name *'}
                   aria-label="Your Name"
-                  className="w-full rounded-xl border border-[#F5F3EE]/12 bg-[#060709] px-3 py-2 text-xs text-[#F5F3EE] placeholder-[#666F7D] focus:border-emerald-400/60 focus:outline-none"
+                  className={`w-full rounded-xl border px-3 py-2 text-xs focus:outline-none ${
+                    isHarley
+                      ? 'border-[#111827]/15 bg-white text-[#0F172A] placeholder-[#94A3B8] focus:border-[#B5904B]'
+                      : 'border-[#F5F3EE]/12 bg-[#060709] text-[#F5F3EE] placeholder-[#666F7D] focus:border-emerald-400/60'
+                  }`}
                 />
                 <input
                   type="tel"
                   value={cbPhone}
                   onChange={(e) => setCbPhone(e.target.value)}
-                  placeholder={isDe ? 'Telefon / WhatsApp *' : 'Phone / WhatsApp *'}
+                  placeholder={isDe ? 'Telefon / WhatsApp *' : isFa ? 'شماره تماس / واتساپ *' : 'Phone / WhatsApp *'}
                   aria-label="Phone or WhatsApp"
-                  className="w-full rounded-xl border border-[#F5F3EE]/12 bg-[#060709] px-3 py-2 text-xs text-[#F5F3EE] placeholder-[#666F7D] focus:border-emerald-400/60 focus:outline-none"
+                  className={`w-full rounded-xl border px-3 py-2 text-xs focus:outline-none ${
+                    isHarley
+                      ? 'border-[#111827]/15 bg-white text-[#0F172A] placeholder-[#94A3B8] focus:border-[#B5904B]'
+                      : 'border-[#F5F3EE]/12 bg-[#060709] text-[#F5F3EE] placeholder-[#666F7D] focus:border-emerald-400/60'
+                  }`}
                 />
               </div>
               <textarea
                 rows={2}
                 value={cbInquiry}
                 onChange={(e) => setCbInquiry(e.target.value)}
-                placeholder={preset.callbackPlaceholder[language]}
+                placeholder={pickText(preset.callbackPlaceholder, language)}
                 aria-label="Inquiry details"
-                className="w-full rounded-xl border border-[#F5F3EE]/12 bg-[#060709] px-3 py-2 text-xs text-[#F5F3EE] placeholder-[#666F7D] focus:border-emerald-400/60 focus:outline-none"
+                className={`w-full rounded-xl border px-3 py-2 text-xs focus:outline-none ${
+                  isHarley
+                    ? 'border-[#111827]/15 bg-white text-[#0F172A] placeholder-[#94A3B8] focus:border-[#B5904B]'
+                    : 'border-[#F5F3EE]/12 bg-[#060709] text-[#F5F3EE] placeholder-[#666F7D] focus:border-emerald-400/60'
+                }`}
               />
 
-              {cbError && <p className="text-[11px] text-rose-300">{cbError}</p>}
+              {cbError && <p className="text-[11px] text-rose-500">{cbError}</p>}
 
               <button
                 type="submit"
                 disabled={cbSubmitting}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-400 px-4 py-2 text-xs font-semibold text-[#060709] transition-colors hover:bg-emerald-300 disabled:opacity-60"
+                className={`inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors disabled:opacity-60 ${
+                  isHarley
+                    ? 'bg-[#0F172A] text-white hover:bg-[#1E293B]'
+                    : 'bg-emerald-400 text-[#060709] hover:bg-emerald-300'
+                }`}
               >
                 <PhoneCall className="h-3.5 w-3.5" />
                 <span>
                   {cbSubmitting
                     ? isDe
                       ? 'Wird gespeichert...'
-                      : 'Capturing Lead...'
+                      : isFa
+                        ? 'در حال ثبت...'
+                        : 'Capturing Lead...'
                     : isDe
                       ? 'Rückruf jetzt anfordern'
-                      : 'Send 30-Second Callback Request'}
+                      : isFa
+                        ? 'ثبت درخواست تماس ۳۰ ثانیه‌ای'
+                        : 'Send 30-Second Callback Request'}
                 </span>
               </button>
             </div>
@@ -560,26 +717,55 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
 
         {/* Quick link to inspect newly logged lead in Staff Morning Digest */}
         {cbSubmittedNote && onOpenStaffDigest && (
-          <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3 py-2">
-            <span className="flex items-center gap-1.5 text-xs text-emerald-200">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+          <div
+            className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 ${
+              isHarley
+                ? 'border-[#B5904B]/45 bg-[#FAF8F4]'
+                : 'border-emerald-400/30 bg-emerald-500/10'
+            }`}
+          >
+            <span
+              className={`flex items-center gap-1.5 text-xs ${
+                isHarley ? 'text-[#0F172A]' : 'text-emerald-200'
+              }`}
+            >
+              <CheckCircle2
+                className={`h-4 w-4 shrink-0 ${
+                  isHarley ? 'text-[#B5904B]' : 'text-emerald-400'
+                }`}
+              />
               <span>
-                {isDe ? 'Im Morgen-Briefing für das Team sichtbar!' : 'Logged live in Morning Digest!'}
+                {isDe
+                  ? 'Im Morgen-Briefing für das Team sichtbar!'
+                  : isFa
+                    ? 'در گزارش صبحگاهی تیم ثبت شد!'
+                    : 'Logged live in Morning Digest!'}
               </span>
             </span>
             <button
               type="button"
               onClick={onOpenStaffDigest}
-              className="shrink-0 rounded-lg bg-[#F5F3EE] px-2.5 py-1 font-mono text-[10px] font-semibold text-[#060709] hover:bg-emerald-300"
+              className={`shrink-0 rounded-lg px-2.5 py-1 font-mono text-[10px] font-semibold ${
+                isHarley
+                  ? 'bg-[#0F172A] text-white hover:bg-[#1E293B]'
+                  : 'bg-[#F5F3EE] text-[#060709] hover:bg-emerald-300'
+              }`}
             >
-              {isDe ? 'Team-Ansicht öffnen →' : 'View Staff Digest →'}
+              {isDe ? 'Team-Ansicht öffnen →' : isFa ? 'مشاهده گزارش تیم' : 'View Staff Digest →'}
             </button>
           </div>
         )}
       </div>
 
       {/* Quick Chips + Input Bar */}
-      <div className="shrink-0 border-t border-[#F5F3EE]/10 bg-[#080A0E] px-4 pt-2.5 pb-3.5 sm:px-5">
+      <div
+        dir={isFa ? 'rtl' : 'ltr'}
+        className={`shrink-0 border-t px-4 pt-2.5 pb-3.5 sm:px-5 ${
+          isHarley
+            ? 'border-[#111827]/10 bg-[#FAF8F4]'
+            : 'border-[#F5F3EE]/10 bg-[#080A0E]'
+        }`}
+      >
         <div
           data-lenis-prevent="true"
           className="no-scrollbar mb-2.5 flex gap-1.5 overflow-x-auto pb-0.5"
@@ -590,9 +776,13 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
               type="button"
               onClick={() => handleChipClick(chip)}
               disabled={isTyping}
-              className="shrink-0 rounded-full border border-[#F5F3EE]/14 bg-[#12161E] px-3 py-1 text-[11px] font-medium text-[#CBD2DC] transition-colors hover:border-emerald-400/45 hover:text-emerald-300 disabled:opacity-50"
+              className={`shrink-0 rounded-full border px-3 py-1 text-[11px] font-medium transition-colors disabled:opacity-50 ${
+                isHarley
+                  ? 'border-[#111827]/15 bg-white text-[#1E293B] hover:border-[#B5904B] hover:text-[#7A5E28]'
+                  : 'border-[#F5F3EE]/14 bg-[#12161E] text-[#CBD2DC] hover:border-emerald-400/45 hover:text-emerald-300'
+              }`}
             >
-              {chip.label[language]}
+              {pickText(chip.label, language)}
             </button>
           ))}
         </div>
@@ -613,22 +803,34 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
               placeholder={
                 isDe
                   ? 'Frage stellen (Kassen, Zeiten, Termin)...'
-                  : `Ask ${preset.shortLabel} anything...`
+                  : isFa
+                    ? 'سؤال خود را بپرسید (آکادمی VTCT، درمان یا رزرو)...'
+                    : `Ask ${preset.shortLabel} anything...`
               }
               aria-label="Chat message input"
-              className="w-full rounded-xl border border-[#F5F3EE]/14 bg-[#060709] py-2.5 pr-9 pl-3.5 text-xs text-[#F5F3EE] placeholder-[#666F7D] transition-colors focus:border-emerald-400/55 focus:outline-none sm:text-[13px]"
+              className={`w-full rounded-xl border py-2.5 pr-9 pl-3.5 text-xs transition-colors focus:outline-none sm:text-[13px] ${
+                isHarley
+                  ? 'border-[#111827]/15 bg-white text-[#0F172A] placeholder-[#94A3B8] focus:border-[#B5904B]'
+                  : 'border-[#F5F3EE]/14 bg-[#060709] text-[#F5F3EE] placeholder-[#666F7D] focus:border-emerald-400/55'
+              }`}
             />
             {preset.hasBilingual && (
               <Languages
                 aria-hidden="true"
-                className="pointer-events-none absolute top-1/2 right-3 h-3.5 w-3.5 -translate-y-1/2 text-[#666F7D]"
+                className={`pointer-events-none absolute top-1/2 right-3 h-3.5 w-3.5 -translate-y-1/2 ${
+                  isHarley ? 'text-[#94A3B8]' : 'text-[#666F7D]'
+                }`}
               />
             )}
           </div>
           <button
             type="submit"
             disabled={!inputValue.trim() || isTyping}
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F5F3EE] text-[#060709] transition-colors hover:bg-emerald-300 disabled:opacity-40"
+            className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors disabled:opacity-40 ${
+              isHarley
+                ? 'bg-[#0F172A] text-white hover:bg-[#1E293B]'
+                : 'bg-[#F5F3EE] text-[#060709] hover:bg-emerald-300'
+            }`}
             aria-label="Send message"
           >
             <Send className="h-4 w-4" />

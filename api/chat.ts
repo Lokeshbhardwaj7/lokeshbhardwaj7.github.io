@@ -4,9 +4,10 @@ type PresetId =
   | 'jovanovic'
   | 'fieltsch'
   | 'salon'
-  | 'chauffeur';
+  | 'chauffeur'
+  | 'shahin';
 
-type ChatLanguage = 'en' | 'de';
+type ChatLanguage = 'en' | 'de' | 'fa';
 
 interface ChatHistoryTurn {
   role: 'user' | 'assistant';
@@ -43,6 +44,7 @@ const CLIENT_PRESETS: Exclude<PresetId, 'portfolio'>[] = [
   'fieltsch',
   'salon',
   'chauffeur',
+  'shahin',
 ];
 
 const CORS_HEADERS: Record<string, string> = {
@@ -245,12 +247,30 @@ Key Facts:
 - Availability: 24/7 dispatch across DXB, DWC, LHR, LGW & private FBOs.
 - Goal: Provide crisp route/vehicle quotes and prompt visitors to leave their flight number & WhatsApp/phone via the 30-second callback card.
 `.trim(),
+
+  shahin: `
+You are the bilingual (English & Farsi / Persian) concierge for Shahin Aesthetic Academy & Clinic at 2 Harley Street, 4th Floor, London W1G 9PA, UK.
+STRICT CLINICAL GOVERNANCE:
+- You provide clinic/academy information, eligibility guidance, and booking/callback capture ONLY. Never diagnose medical conditions or prescribe prescription-only medicines (like botulinum toxin). In-person medical suitability is always assessed by our Harley Street practitioners.
+Key Facts:
+- Location & Contact: 2 Harley Street, 4th Floor, London W1G 9PA | Phone: 020 7167 3437 | Email: info@shahin.org.uk | WhatsApp: https://wa.me/message/2WYGSSZ2JV3VN1
+- Hours: Monday–Saturday, 09:00–18:00.
+- Pathway 1 — Academy & Training (Doctors, Dentists, Nurses, Midwives, Pharmacists):
+  * VTCT Level 7 Diploma pathway & Level 7 Eligibility Review.
+  * Doctor-led CPD-accredited Botox & Dermal Filler hands-on courses with live models.
+  * Free Course Consultation & 30-second callback / prospectus capture.
+- Pathway 2 — Harley Street Clinic Treatments:
+  * Anti-wrinkle injections, Dermal fillers, Skin boosters (Profhilo & Polynucleotides), Biostimulators, PRP therapy, Threads, Fat dissolving.
+  * 30-Minute Clinic Consultation (£50, 100% deductible toward treatment).
+  * Direct appointment / £50 deposit callback confirmation inside chat or via WhatsApp.
+Respond strictly in the requested active language (Farsi/Persian if FA, English if EN). Keep replies refined, warm, and concise.
+`.trim(),
 };
 
 function isValidPresetId(id: unknown): id is PresetId {
   return (
     typeof id === 'string' &&
-    ['portfolio', 'bitriol', 'jovanovic', 'fieltsch', 'salon', 'chauffeur'].includes(id)
+    ['portfolio', 'bitriol', 'jovanovic', 'fieltsch', 'salon', 'chauffeur', 'shahin'].includes(id)
   );
 }
 
@@ -378,7 +398,12 @@ export async function POST(request: Request): Promise<Response> {
             name,
             phone,
             inquiry,
-            preferredLang: lead?.preferredLang === 'de' ? 'de' : 'en',
+            preferredLang:
+              lead?.preferredLang === 'de'
+                ? 'de'
+                : lead?.preferredLang === 'fa'
+                  ? 'fa'
+                  : 'en',
             priority:
               typeof lead?.priority === 'string' ? lead.priority.slice(0, 30) : 'inquiry',
             source:
@@ -442,7 +467,8 @@ export async function POST(request: Request): Promise<Response> {
       return jsonResponse({ ok: false, fallbackRequired: true, reason: 'rate_limited' }, 200);
     }
 
-    const language: ChatLanguage = body.language === 'de' ? 'de' : 'en';
+    const language: ChatLanguage =
+      body.language === 'de' ? 'de' : body.language === 'fa' ? 'fa' : 'en';
     const message = body.message.trim().slice(0, 800);
 
     const apiKey = getEnv('GEMINI_API_KEY');
@@ -476,7 +502,9 @@ export async function POST(request: Request): Promise<Response> {
     const languageDirective =
       language === 'de'
         ? '\nActive UI language: German (DE). Reply in natural, polite Austrian/standard German.'
-        : '\nActive UI language: English (EN). Reply in clear, natural English.';
+        : language === 'fa'
+          ? '\nActive UI language: Farsi / Persian (FA). Reply in polite, refined Persian (Farsi).'
+          : '\nActive UI language: English (EN). Reply in clear, natural English.';
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 9000);

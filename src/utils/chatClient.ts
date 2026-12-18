@@ -2,6 +2,7 @@ import {
   CHATBOT_PRESETS,
   ChatLanguage,
   LeadRecord,
+  pickText,
   PresetId,
 } from '../data/chatbotPresets';
 import {
@@ -30,6 +31,7 @@ export interface SubmitLeadPayload {
   inquiry: string;
   preferredLang: ChatLanguage;
   priority?: LeadRecord['priority'];
+  segment?: LeadRecord['segment'];
   extraContext?: string;
 }
 
@@ -197,17 +199,22 @@ function buildContextualLinks(
   if (
     preset.bookingUrl &&
     preset.bookingUrl.en !== '#quick-callback' &&
-    (mentionsBooking || preset.category === 'dental')
+    (mentionsBooking || preset.category === 'dental' || preset.category === 'aesthetics')
   ) {
     links.push({
-      label: preset.bookingUrl.label[lang],
-      url: lang === 'de' ? preset.bookingUrl.de : preset.bookingUrl.en,
+      label: pickText(preset.bookingUrl.label, lang),
+      url:
+        (lang === 'de'
+          ? preset.bookingUrl.de
+          : lang === 'fa'
+            ? preset.bookingUrl.fa
+            : preset.bookingUrl.en) || preset.bookingUrl.en,
     });
   }
 
   if (preset.emergencyUrl && mentionsEmergency) {
     links.push({
-      label: preset.emergencyUrl.label[lang],
+      label: pickText(preset.emergencyUrl.label, lang),
       url: preset.emergencyUrl.url,
     });
   }
@@ -413,6 +420,16 @@ export async function submitLeadCallback(
     minute: '2-digit',
   });
 
+  const inferredSegment: LeadRecord['segment'] | undefined =
+    payload.segment ??
+    (payload.presetId === 'shahin'
+      ? /vtct|level\s*7|cpd|course|academy|diploma|doctor|dentist|nurse|midwi|pharmac|prospectus|آکادمی|دوره|دیپلم|پزشک|پرستار/i.test(
+          payload.inquiry
+        )
+        ? 'academy'
+        : 'clinic'
+      : undefined);
+
   const lead: LeadRecord = {
     id: `lead-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     presetId: payload.presetId,
@@ -425,9 +442,14 @@ export async function submitLeadCallback(
     priority: inferPriority(payload.inquiry, payload.priority),
     status: 'new',
     source: 'live-visitor',
+    segment: inferredSegment,
     extraContext:
       payload.extraContext ||
-      `${CHATBOT_PRESETS[payload.presetId].shortLabel} · Captured in Chat`,
+      (inferredSegment === 'academy'
+        ? 'Academy Delegate · Captured in Chat'
+        : inferredSegment === 'clinic'
+          ? 'Harley Street Clinic Patient · Captured in Chat'
+          : `${CHATBOT_PRESETS[payload.presetId].shortLabel} · Captured in Chat`),
   };
 
   if (typeof window !== 'undefined') {
