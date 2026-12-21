@@ -8,8 +8,11 @@ import {
   Clock,
   ExternalLink,
   Languages,
+  Mic,
+  MicOff,
   PhoneCall,
   Send,
+  SlidersHorizontal,
   Sparkles,
   User,
   X,
@@ -23,11 +26,36 @@ import {
 } from '../../data/chatbotPresets';
 import {
   HistoryTurn,
-  sendChatMessage,
+  streamChatMessage,
   submitLeadCallback,
 } from '../../utils/chatClient';
 import { AssistantLink } from '../../utils/chatbotFallback';
 import { getSmartFollowUpChips } from '../../utils/smartChips';
+import { InteractiveQualifierCard } from './InteractiveQualifierCard';
+
+interface BrowserSpeechResultEvent {
+  results: ArrayLike<ArrayLike<{ transcript: string }>>;
+}
+
+interface BrowserSpeechRecognition {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((event: BrowserSpeechResultEvent) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+function getSpeechRecognitionCtor(): (new () => BrowserSpeechRecognition) | null {
+  if (typeof window === 'undefined') return null;
+  const w = window as unknown as {
+    SpeechRecognition?: new () => BrowserSpeechRecognition;
+    webkitSpeechRecognition?: new () => BrowserSpeechRecognition;
+  };
+  return w.SpeechRecognition || w.webkitSpeechRecognition || null;
+}
 
 export interface ChatUIEntry {
   id: string;
@@ -111,10 +139,17 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
   ]);
   const [inputValue, setInputValue] = useState('');
   const [isTyping, setIsTyping] = useState(false);
+  const [streamingMsgId, setStreamingMsgId] = useState<string | null>(null);
+  const [showQualifierCard, setShowQualifierCard] = useState(false);
   const [lastEngine, setLastEngine] = useState<'gemini' | 'fallback' | null>(null);
   const [suggestedChips, setSuggestedChips] = useState<PresetQuickChip[]>(
     () => preset.quickChips
   );
+
+  // Voice Input (Web Speech API, ₹0 zero-cost browser native)
+  const [speechSupported] = useState<boolean>(() => Boolean(getSpeechRecognitionCtor()));
+  const [isListening, setIsListening] = useState(false);
+  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
 
   // 30-Second Quick Callback Form state
   const [showCallbackForm, setShowCallbackForm] = useState(false);
@@ -131,6 +166,8 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
 
   // Reset conversation cleanly when preset or language changes
   useEffect(() => {
+    recognitionRef.current?.stop();
+    setIsListening(false);
     const activePreset = CHATBOT_PRESETS[presetId];
     setMessages([
       {
@@ -141,22 +178,84 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
       },
     ]);
     setShowCallbackForm(false);
+    setShowQualifierCard(false);
+    setStreamingMsgId(null);
     setCbSubmittedNote(null);
     setCbError(null);
     setLastEngine(null);
     setSuggestedChips(activePreset.quickChips);
   }, [presetId, language]);
 
+  // Clean up speech recognition on unmount
+  useEffect(() => {
+    return () => {
+      recognitionRef.current?.stop();
+    };
+  }, []);
+
   // Auto-scroll chat feed to latest entry
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
     el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
-  }, [messages, isTyping, showCallbackForm]);
+  }, [messages, isTyping, showCallbackForm, showQualifierCard]);
+
+  const toggleVoiceInput = () => {
+    if (isListening) {
+      recognitionRef.current?.stop();
+      setIsListening(false);
+      return;
+    }
+
+    const Ctor = getSpeechRecognitionCtor();
+    if (!Ctor) return;
+
+    try {
+      const recognition = new Ctor();
+      recognition.lang = isDe
+        ? 'de-AT'
+        : isFa
+          ? 'fa-IR'
+          : presetId === 'shahin' || presetId === 'chauffeur'
+            ? 'en-GB'
+            : 'en-US';
+      recognition.interimResults = true;
+      recognition.maxAlternatives = 1;
+
+      recognition.onresult = (event: BrowserSpeechResultEvent) => {
+        const transcriptParts: string[] = [];
+        for (let i = 0; i < event.results.length; i += 1) {
+          const item = event.results[i]?.[0]?.transcript;
+          if (item) transcriptParts.push(item);
+        }
+        const combined = transcriptParts.join(' ').trim();
+        if (combined) {
+          setInputValue(combined);
+        }
+      };
+      recognition.onerror = () => {
+        setIsListening(false);
+      };
+      recognition.onend = () => {
+        setIsListening(false);
+      };
+
+      recognitionRef.current = recognition;
+      setIsListening(true);
+      recognition.start();
+    } catch {
+      setIsListening(false);
+    }
+  };
 
   const dispatchMessage = async (rawText: string) => {
     const trimmed = rawText.trim();
-    if (!trimmed || isTyping) return;
+    if (!trimmed || isTyping || streamingMsgId) return;
+
+    if (isListening) {
+      recognitionRef.current?.stop();
+      setIsListening(false);
+    }
 
     const userEntry: ChatUIEntry = {
       id: `usr-${Date.now()}`,
@@ -169,31 +268,70 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
       .slice(-6)
       .map((m) => ({ role: m.role, content: m.content }));
 
+    const botMsgId = `bot-${Date.now() + 1}`;
+    let hasReceivedChunk = false;
+
     setMessages((prev) => [...prev, userEntry]);
     setInputValue('');
     setIsTyping(true);
+    setStreamingMsgId(botMsgId);
+    setShowQualifierCard(false);
 
-    const reply = await sendChatMessage({
-      presetId,
-      message: trimmed,
-      language,
-      history: historyTurns,
-      accessKey,
-    });
-
-    setLastEngine(reply.source);
-    setMessages((prev) => [
-      ...prev,
+    const reply = await streamChatMessage(
       {
-        id: `bot-${Date.now()}`,
+        presetId,
+        message: trimmed,
+        language,
+        history: historyTurns,
+        accessKey,
+      },
+      (partialText) => {
+        if (!partialText) return;
+        if (!hasReceivedChunk) {
+          hasReceivedChunk = true;
+          setIsTyping(false);
+        }
+        setMessages((prev) => {
+          const idx = prev.findIndex((m) => m.id === botMsgId);
+          if (idx === -1) {
+            return [
+              ...prev,
+              {
+                id: botMsgId,
+                role: 'assistant',
+                content: partialText,
+                timestamp: formatNowTime(),
+              },
+            ];
+          }
+          const updated = [...prev];
+          updated[idx] = { ...updated[idx], content: partialText };
+          return updated;
+        });
+      }
+    );
+
+    setIsTyping(false);
+    setStreamingMsgId(null);
+    setLastEngine(reply.source);
+
+    setMessages((prev) => {
+      const idx = prev.findIndex((m) => m.id === botMsgId);
+      const finalEntry: ChatUIEntry = {
+        id: botMsgId,
         role: 'assistant',
         content: reply.text,
         timestamp: formatNowTime(),
         source: reply.source,
         links: reply.links,
-      },
-    ]);
-    setIsTyping(false);
+      };
+      if (idx === -1) {
+        return [...prev, finalEntry];
+      }
+      const updated = [...prev];
+      updated[idx] = finalEntry;
+      return updated;
+    });
 
     const askedTexts = [
       ...messages.filter((m) => m.role === 'user').map((m) => m.content),
@@ -228,6 +366,8 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
       if (!cbInquiry.trim()) {
         setCbInquiry(trimmed);
       }
+    } else if (reply.showQualifier) {
+      setShowQualifierCard(true);
     }
   };
 
@@ -484,6 +624,31 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
               <span>{isDe ? '30s Rückruf' : isFa ? 'تماس ۳۰ ثانیه‌ای' : '30s Callback'}</span>
             </button>
 
+            <button
+              type="button"
+              onClick={() => setShowQualifierCard((prev) => !prev)}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10px] font-medium transition-colors ${
+                showQualifierCard
+                  ? isHarley
+                    ? 'border-[#B5904B] bg-[#B5904B] text-white'
+                    : 'border-emerald-400/50 bg-emerald-400/15 text-emerald-200'
+                  : isHarley
+                    ? 'border-[#111827]/15 bg-white text-[#1E293B] hover:border-[#B5904B]'
+                    : 'border-[#F5F3EE]/12 bg-[#12161E] text-[#CBD2DC] hover:border-emerald-400/40 hover:text-emerald-300'
+              }`}
+            >
+              <SlidersHorizontal
+                className={`h-3 w-3 ${
+                  showQualifierCard && isHarley
+                    ? 'text-white'
+                    : isHarley
+                      ? 'text-[#B5904B]'
+                      : 'text-emerald-400'
+                }`}
+              />
+              <span>{isDe ? 'Schnell-Check' : isFa ? 'بررسی سریع' : 'Quick Check'}</span>
+            </button>
+
             {bookingHref && (
               <a
                 href={bookingHref}
@@ -580,7 +745,17 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
                       : 'rounded-tl-sm border border-[#F5F3EE]/10 bg-[#12161E] text-[#D1D7E0]'
                 }`}
               >
-                <div>{renderFormattedText(msg.content, isHarley && !isUser)}</div>
+                <div>
+                  {renderFormattedText(msg.content, isHarley && !isUser)}
+                  {streamingMsgId === msg.id && (
+                    <span
+                      aria-hidden="true"
+                      className={`ml-1 inline-block h-3.5 w-1.5 animate-pulse align-middle ${
+                        isHarley ? 'bg-[#B5904B]' : 'bg-emerald-400'
+                      }`}
+                    />
+                  )}
+                </div>
 
                 {msg.links && msg.links.length > 0 && (
                   <div
@@ -661,6 +836,21 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
               />
             </div>
           </div>
+        )}
+
+        {/* Interactive Pre-Qualification Card inside Chat */}
+        {showQualifierCard && (
+          <InteractiveQualifierCard
+            presetId={presetId}
+            language={language}
+            isHarley={isHarley}
+            onClose={() => setShowQualifierCard(false)}
+            onSelectForCallback={(prefillText) => {
+              setCbInquiry(prefillText);
+              setShowCallbackForm(true);
+              setShowQualifierCard(false);
+            }}
+          />
         )}
 
         {/* Inline 30-Second Quick Callback Capture Card */}
@@ -882,9 +1072,39 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
               />
             )}
           </div>
+          {speechSupported && (
+            <button
+              type="button"
+              onClick={toggleVoiceInput}
+              disabled={isTyping || Boolean(streamingMsgId)}
+              title={
+                isListening
+                  ? isDe
+                    ? 'Aufnahme stoppen'
+                    : isFa
+                      ? 'توقف ضبط صدا'
+                      : 'Stop listening'
+                  : isDe
+                    ? 'Per Sprache fragen'
+                    : isFa
+                      ? 'پرسش صوتی'
+                      : 'Voice input'
+              }
+              aria-label={isListening ? 'Stop voice input' : 'Start voice input'}
+              className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-colors disabled:opacity-40 ${
+                isListening
+                  ? 'animate-pulse border-rose-500/60 bg-rose-500/15 text-rose-400'
+                  : isHarley
+                    ? 'border-[#111827]/15 bg-white text-[#475569] hover:border-[#B5904B] hover:text-[#0F172A]'
+                    : 'border-[#F5F3EE]/14 bg-[#12161E] text-[#CBD2DC] hover:border-emerald-400/50 hover:text-emerald-300'
+              }`}
+            >
+              {isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+            </button>
+          )}
           <button
             type="submit"
-            disabled={!inputValue.trim() || isTyping}
+            disabled={!inputValue.trim() || isTyping || Boolean(streamingMsgId)}
             className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors disabled:opacity-40 ${
               isHarley
                 ? 'bg-[#0F172A] text-white hover:bg-[#1E293B]'

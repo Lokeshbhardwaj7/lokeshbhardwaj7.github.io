@@ -8,6 +8,7 @@ import {
 import {
   AssistantLink,
   ChatAssistantReply,
+  detectQualifierIntent,
   getFallbackReply,
 } from './chatbotFallback';
 
@@ -295,10 +296,190 @@ export async function sendChatMessage(
       source: 'gemini',
       links: enrichment.links,
       openCallbackForm: enrichment.openCallbackForm,
+      showQualifier: detectQualifierIntent(presetId, message, data.reply),
       suggestions: Array.isArray(data.suggestions) ? data.suggestions : undefined,
     };
   } catch {
     return getFallbackReply(presetId, message, language);
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
+}
+
+async function animateFallbackStream(
+  reply: ChatAssistantReply,
+  onChunk: (partialText: string) => void
+): Promise<ChatAssistantReply> {
+  const full = reply.text;
+  const step = Math.max(12, Math.ceil(full.length / 18));
+  for (let i = step; i < full.length; i += step) {
+    onChunk(full.slice(0, i));
+    await new Promise((r) => window.setTimeout(r, 18));
+  }
+  onChunk(full);
+  return reply;
+}
+
+export async function streamChatMessage(
+  payload: SendChatPayload,
+  onChunk: (partialText: string) => void
+): Promise<ChatAssistantReply> {
+  const { presetId, message, language, history, accessKey } = payload;
+
+  if (staticHostDetected || isStaticGitHubPagesHost()) {
+    return animateFallbackStream(
+      getFallbackReply(presetId, message, language),
+      onChunk
+    );
+  }
+
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 15000);
+
+  try {
+    const effectiveKey =
+      accessKey || getAuthorizedSessionForPreset(presetId)?.key || '';
+    const response = await fetch('/api/chat', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        presetId,
+        message,
+        language,
+        history,
+        stream: true,
+        accessKey: effectiveKey || undefined,
+      }),
+      signal: controller.signal,
+    });
+
+    if (response.status === 401 && presetId !== 'portfolio') {
+      const lockedReply: ChatAssistantReply = {
+        text: 'Access locked: please enter a valid access key for this private client preview.',
+        source: 'fallback',
+      };
+      onChunk(lockedReply.text);
+      return lockedReply;
+    }
+
+    if (response.status === 404 || response.status === 405) {
+      staticHostDetected = true;
+      return animateFallbackStream(
+        getFallbackReply(presetId, message, language),
+        onChunk
+      );
+    }
+
+    const contentType = response.headers.get('content-type') || '';
+
+    if (contentType.includes('text/event-stream') && response.body) {
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let sseBuffer = '';
+      let accumulated = '';
+      let suggestions: Array<{ label: string; prompt: string }> | undefined;
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        sseBuffer += decoder.decode(value, { stream: true });
+        const events = sseBuffer.split(/\r?\n\r?\n/);
+        sseBuffer = events.pop() ?? '';
+
+        for (const ev of events) {
+          const dataLine = ev
+            .split(/\r?\n/)
+            .find((line) => line.startsWith('data:'));
+          if (!dataLine) continue;
+          try {
+            const parsed = JSON.parse(dataLine.slice(5).trim()) as {
+              delta?: string;
+              done?: boolean;
+              fallbackRequired?: boolean;
+              suggestions?: Array<{ label: string; prompt: string }>;
+            };
+            if (parsed.fallbackRequired && !accumulated) {
+              return animateFallbackStream(
+                getFallbackReply(presetId, message, language),
+                onChunk
+              );
+            }
+            if (typeof parsed.delta === 'string' && parsed.delta) {
+              accumulated += parsed.delta;
+              onChunk(accumulated);
+            }
+            if (parsed.done && Array.isArray(parsed.suggestions)) {
+              suggestions = parsed.suggestions;
+            }
+          } catch {
+            // Ignore partial chunk JSON
+          }
+        }
+      }
+
+      if (!accumulated.trim()) {
+        return animateFallbackStream(
+          getFallbackReply(presetId, message, language),
+          onChunk
+        );
+      }
+
+      const enrichment = buildContextualLinks(
+        presetId,
+        message,
+        accumulated,
+        language
+      );
+
+      return {
+        text: accumulated.trim(),
+        source: 'gemini',
+        links: enrichment.links,
+        openCallbackForm: enrichment.openCallbackForm,
+        showQualifier: detectQualifierIntent(presetId, message, accumulated),
+        suggestions,
+      };
+    }
+
+    if (response.ok && contentType.includes('application/json')) {
+      const data = (await response.json()) as {
+        ok?: boolean;
+        reply?: string;
+        suggestions?: Array<{ label: string; prompt: string }>;
+        fallbackRequired?: boolean;
+      };
+      if (data?.ok && data.reply && !data.fallbackRequired) {
+        const enrichment = buildContextualLinks(
+          presetId,
+          message,
+          data.reply,
+          language
+        );
+        return animateFallbackStream(
+          {
+            text: data.reply,
+            source: 'gemini',
+            links: enrichment.links,
+            openCallbackForm: enrichment.openCallbackForm,
+            showQualifier: detectQualifierIntent(presetId, message, data.reply),
+            suggestions: data.suggestions,
+          },
+          onChunk
+        );
+      }
+    }
+
+    return animateFallbackStream(
+      getFallbackReply(presetId, message, language),
+      onChunk
+    );
+  } catch {
+    return animateFallbackStream(
+      getFallbackReply(presetId, message, language),
+      onChunk
+    );
   } finally {
     window.clearTimeout(timeoutId);
   }

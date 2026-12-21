@@ -34,6 +34,7 @@ interface ChatRequestBody {
   message?: string;
   language?: string;
   accessKey?: string;
+  stream?: boolean;
   history?: ChatHistoryTurn[];
   lead?: LeadPayload;
 }
@@ -539,12 +540,181 @@ export async function POST(request: Request): Promise<Response> {
       },
     ];
 
+    const wantsStream = body.stream === true;
     const languageDirective =
       language === 'de'
         ? '\nActive UI language: German (DE). Reply in natural, polite Austrian/standard German.'
         : language === 'fa'
           ? '\nActive UI language: Farsi / Persian (FA). Reply in polite, refined Persian (Farsi).'
           : '\nActive UI language: English (EN). Reply in clear, natural English.';
+
+    if (wantsStream) {
+      const streamChipRule =
+        '\nAfter your reply, append a final line strictly in this format with 2-3 short follow-up chips (2-5 words each) in the active language:\n[[CHIPS: Label 1 | Full prompt 1 ;; Label 2 | Full prompt 2]]';
+
+      const streamController = new AbortController();
+      const streamTimeout = setTimeout(() => streamController.abort(), 14000);
+
+      try {
+        const upstream = await fetch(
+          'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse',
+          {
+            method: 'POST',
+            headers: {
+              'x-goog-api-key': apiKey,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              systemInstruction: {
+                parts: [{ text: PRESET_SYSTEM_PROMPTS[presetId] + languageDirective + streamChipRule }],
+              },
+              contents,
+              generationConfig: {
+                temperature: 0.35,
+                maxOutputTokens: 520,
+                thinkingConfig: {
+                  thinkingBudget: 0,
+                },
+              },
+            }),
+            signal: streamController.signal,
+          }
+        );
+
+        if (!upstream.ok || !upstream.body) {
+          clearTimeout(streamTimeout);
+          return jsonResponse(
+            { ok: false, fallbackRequired: true, reason: `gemini_stream_http_${upstream.status}` },
+            200
+          );
+        }
+
+        const encoder = new TextEncoder();
+        const decoder = new TextDecoder();
+        const upstreamReader = upstream.body.getReader();
+
+        const sseBody = new ReadableStream({
+          async start(streamCtrl) {
+            let sseBuffer = '';
+            let fullAccumulated = '';
+            let emittedLen = 0;
+
+            const flushSafeDelta = (finalFlush = false) => {
+              const markerIdx = fullAccumulated.indexOf('[[CHIPS:');
+              if (markerIdx !== -1) {
+                if (markerIdx > emittedLen) {
+                  const safeSlice = fullAccumulated.slice(emittedLen, markerIdx).replace(/\s+$/, '');
+                  if (safeSlice) {
+                    streamCtrl.enqueue(encoder.encode(`data: ${JSON.stringify({ delta: safeSlice })}\n\n`));
+                  }
+                  emittedLen = markerIdx;
+                }
+                return;
+              }
+              if (finalFlush) {
+                if (fullAccumulated.length > emittedLen) {
+                  const tail = fullAccumulated.slice(emittedLen);
+                  if (tail) {
+                    streamCtrl.enqueue(encoder.encode(`data: ${JSON.stringify({ delta: tail })}\n\n`));
+                  }
+                  emittedLen = fullAccumulated.length;
+                }
+                return;
+              }
+              // Hold back trailing partial `[[CHIPS:` prefix safely
+              const holdMargin = 10;
+              const safeEnd = Math.max(emittedLen, fullAccumulated.length - holdMargin);
+              if (safeEnd > emittedLen) {
+                const slice = fullAccumulated.slice(emittedLen, safeEnd);
+                emittedLen = safeEnd;
+                streamCtrl.enqueue(encoder.encode(`data: ${JSON.stringify({ delta: slice })}\n\n`));
+              }
+            };
+
+            try {
+              while (true) {
+                const { value, done } = await upstreamReader.read();
+                if (done) break;
+                sseBuffer += decoder.decode(value, { stream: true });
+                const lines = sseBuffer.split(/\r?\n/);
+                sseBuffer = lines.pop() ?? '';
+
+                for (const line of lines) {
+                  const trimmedLine = line.trim();
+                  if (!trimmedLine.startsWith('data:')) continue;
+                  const jsonPart = trimmedLine.slice(5).trim();
+                  if (!jsonPart || jsonPart === '[DONE]') continue;
+                  try {
+                    const chunkObj = JSON.parse(jsonPart) as {
+                      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+                    };
+                    const piece = chunkObj?.candidates?.[0]?.content?.parts
+                      ?.map((p) => p.text ?? '')
+                      .join('') || '';
+                    if (piece) {
+                      fullAccumulated += piece;
+                      flushSafeDelta(false);
+                    }
+                  } catch {
+                    // Ignore partial JSON lines
+                  }
+                }
+              }
+
+              flushSafeDelta(true);
+
+              const chipMatch = fullAccumulated.match(/\[\[CHIPS:\s*([\s\S]*?)\]\]/i);
+              const suggestions: Array<{ label: string; prompt: string }> = [];
+              if (chipMatch && chipMatch[1]) {
+                for (const pair of chipMatch[1].split(';;')) {
+                  const parts = pair.split('|');
+                  if (parts.length >= 2) {
+                    const label = parts[0].trim().slice(0, 42);
+                    const prompt = parts.slice(1).join('|').trim().slice(0, 220);
+                    if (label && prompt) suggestions.push({ label, prompt });
+                  }
+                  if (suggestions.length >= 3) break;
+                }
+              }
+
+              streamCtrl.enqueue(
+                encoder.encode(
+                  `data: ${JSON.stringify({ done: true, suggestions, source: 'gemini' })}\n\n`
+                )
+              );
+              streamCtrl.close();
+            } catch {
+              try {
+                streamCtrl.enqueue(
+                  encoder.encode(`data: ${JSON.stringify({ done: true, suggestions: [], source: 'gemini' })}\n\n`)
+                );
+                streamCtrl.close();
+              } catch {
+                // Already closed
+              }
+            } finally {
+              clearTimeout(streamTimeout);
+            }
+          },
+          cancel() {
+            clearTimeout(streamTimeout);
+            upstreamReader.cancel().catch(() => undefined);
+          },
+        });
+
+        return new Response(sseBody, {
+          status: 200,
+          headers: {
+            'Content-Type': 'text/event-stream; charset=utf-8',
+            'Cache-Control': 'no-cache, no-transform',
+            ...CORS_HEADERS,
+          },
+        });
+      } catch {
+        clearTimeout(streamTimeout);
+        return jsonResponse({ ok: false, fallbackRequired: true, reason: 'stream_exception' }, 200);
+      }
+    }
 
     const jsonInstruction =
       '\nReturn valid JSON with "reply" (your concise conversational response) and "suggestions" (2 to 3 short 2-5 word follow-up chip buttons in the same active language, each with "label" and "prompt" tailored to the user\'s next logical step).';

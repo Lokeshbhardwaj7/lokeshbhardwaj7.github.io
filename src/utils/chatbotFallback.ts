@@ -14,8 +14,98 @@ export interface ChatAssistantReply {
   text: string;
   source: 'gemini' | 'fallback';
   openCallbackForm?: boolean;
+  showQualifier?: boolean;
   links?: AssistantLink[];
   suggestions?: Array<{ label: string; prompt: string }>;
+}
+
+export function detectQualifierIntent(
+  presetId: PresetId,
+  userMessage: string,
+  replyText: string
+): boolean {
+  const combined = `${userMessage} ${replyText}`.toLowerCase();
+  if (presetId === 'shahin') {
+    return includesAny(combined, [
+      'vtct',
+      'level 7',
+      'eligib',
+      'cpd',
+      'doctor',
+      'dentist',
+      'nurse',
+      'midwi',
+      'pharmac',
+      'clinic',
+      'consult',
+      '£50',
+      'profhilo',
+      'polynucleot',
+      'biostim',
+      'prp',
+      'دیپلم',
+      'دوره',
+      'پزشک',
+      'کلینیک',
+      'مشاوره',
+    ]);
+  }
+  if (presetId === 'bitriol' || presetId === 'jovanovic' || presetId === 'fieltsch') {
+    return includesAny(combined, [
+      'kasse',
+      'ögk',
+      'oegk',
+      'svs',
+      'kfa',
+      'bvaeb',
+      'insur',
+      'privat',
+      'wahlarzt',
+      'reimburse',
+      'kosten',
+      'e-card',
+      'ecard',
+    ]);
+  }
+  if (presetId === 'chauffeur') {
+    return includesAny(combined, [
+      'quote',
+      'price',
+      'rate',
+      'dxb',
+      'lhr',
+      's-class',
+      'v-class',
+      'maybach',
+      'hourly',
+      'transfer',
+    ]);
+  }
+  if (presetId === 'salon') {
+    return includesAny(combined, [
+      'price',
+      'cost',
+      'balayage',
+      'cut',
+      'keratin',
+      'bridal',
+      'slot',
+      'stylist',
+    ]);
+  }
+  if (presetId === 'portfolio') {
+    return includesAny(combined, [
+      'service',
+      'hire',
+      'project',
+      'scope',
+      'rate',
+      'quote',
+      'chatbot',
+      'saas',
+    ]);
+  }
+  return false;
 }
 
 function includesAny(text: string, terms: string[]): boolean {
@@ -364,7 +454,7 @@ function getShahinReply(query: string, lang: ChatLanguage): ChatAssistantReply {
         ? '**آکادمی زیبایی شاهین (۲ هارلی استریت):**\n• **دیپلم VTCT Level 7** و بررسی رایگان واجد شرایط بودن ویژه پزشکان، دندانپزشکان، پرستاران، ماماها و داروسازان.\n• **دوره‌های عملی بوتاکس و فیلر با اعتبار CPD** زیر نظر پزشک روی مدل زنده.\n• برای دریافت **کاتالوگ و مشاوره رایگان دوره**، فرم تماس ۳۰ ثانیه‌ای زیر را پر کنید یا مستقیم در واتساپ پیام دهید.'
         : '**Shahin Aesthetic Academy (2 Harley Street, London):**\n• **VTCT Level 7 Diploma** pathway + complimentary Level 7 Eligibility Review for Doctors, Dentists, Nurses, Midwives & Pharmacists.\n• **Doctor-led CPD-accredited hands-on Botox & Dermal Filler courses** with live clinical models.\n• Request your **Free Course Consultation & Prospectus** via the 30-second callback card below or WhatsApp.',
       source: 'fallback',
-      openCallbackForm: true,
+      openCallbackForm: includesAny(query, ['callback', 'book', 'request ', 'کاتالوگ', 'رزرو', 'تماس']),
       links: waLink,
     };
   }
@@ -405,7 +495,7 @@ function getShahinReply(query: string, lang: ChatLanguage): ChatAssistantReply {
         ? '**کلینیک زیبایی شاهین (۲ هارلی استریت، طبقه ۴):**\n• خدمات: تزریق ضدچروک، فیلر، اسکین‌بوسترها (**پروفایلو و پلی‌نوکلئوتید**)، **بایواستیمولاتورها**، **PRP**، **لیفت نخ** و **چربی‌سوز**.\n• **مشاوره ۳۰ دقیقه‌ای کلینیک: ۵۰ پوند** (۱۰۰٪ قابل کسر از هزینه درمان).\n• برای تأیید وقت و ودیعه ۵۰ پوندی، فرم زیر را پر کنید یا در واتساپ پیام دهید.'
         : '**Shahin Harley Street Clinic Treatments:**\n• Anti-wrinkle injections, Dermal fillers, Skin boosters (**Profhilo & Polynucleotides**), **Biostimulators**, **PRP therapy**, **Threads** & **Fat dissolving**.\n• **30-Minute Clinic Consultation: £50** (100% deductible toward your treatment).\n• Confirm your appointment & deposit callback right below without leaving the chat.',
       source: 'fallback',
-      openCallbackForm: true,
+      openCallbackForm: includesAny(query, ['callback', 'book', 'deposit', 'رزرو', 'تماس']),
       links: waLink,
     };
   }
@@ -633,18 +723,30 @@ export function getFallbackReply(
 ): ChatAssistantReply {
   const normalized = userMessage.trim().toLowerCase();
 
+  let reply: ChatAssistantReply;
   switch (presetId) {
     case 'bitriol':
     case 'jovanovic':
     case 'fieltsch':
-      return getDentalReply(presetId, normalized, language);
+      reply = getDentalReply(presetId, normalized, language);
+      break;
     case 'portfolio':
-      return getPortfolioReply(normalized);
+      reply = getPortfolioReply(normalized);
+      break;
     case 'salon':
-      return getSalonReply(normalized);
+      reply = getSalonReply(normalized);
+      break;
     case 'chauffeur':
-      return getChauffeurReply(normalized);
+      reply = getChauffeurReply(normalized);
+      break;
     case 'shahin':
-      return getShahinReply(normalized, language);
+      reply = getShahinReply(normalized, language);
+      break;
   }
+
+  return {
+    ...reply,
+    showQualifier:
+      reply.showQualifier ?? detectQualifierIntent(presetId, normalized, reply.text),
+  };
 }

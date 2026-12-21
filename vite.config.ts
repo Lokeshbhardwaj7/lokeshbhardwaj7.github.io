@@ -36,9 +36,21 @@ function localChatDevPlugin(): Plugin {
             process.env.GEMINI_API_KEY = geminiKey
             process.env.DEMO_ACCESS_KEY = demoKey
             const webResponse = await mod.POST(webRequest)
-            const responseText = await webResponse.text()
             res.statusCode = webResponse.status
-            res.end(responseText)
+            const ct = webResponse.headers.get('content-type') || 'application/json'
+            res.setHeader('Content-Type', ct)
+            if (ct.includes('text/event-stream') && webResponse.body) {
+              const reader = webResponse.body.getReader()
+              while (true) {
+                const { value, done } = await reader.read()
+                if (done) break
+                if (value) res.write(Buffer.from(value))
+              }
+              res.end()
+            } else {
+              const responseText = await webResponse.text()
+              res.end(responseText)
+            }
           } catch {
             res.statusCode = 200
             res.end(JSON.stringify({ ok: false, fallbackRequired: true, reason: 'dev_handler_fallback' }))
