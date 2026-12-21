@@ -246,9 +246,9 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
         <div className="bg-architect-grid pointer-events-none fixed inset-0 opacity-45" />
       )}
 
-      {/* Top Demo Studio Bar */}
+      {/* Top Demo Studio Bar (sticky only on desktop so mobile chat card never clips under header) */}
       <header
-        className={`sticky top-0 z-30 border-b backdrop-blur-xl ${
+        className={`relative z-30 border-b backdrop-blur-xl lg:sticky lg:top-0 ${
           isHarley
             ? 'border-[#111827]/10 bg-white/92'
             : 'border-[#F5F3EE]/10 bg-[#060709]/92'

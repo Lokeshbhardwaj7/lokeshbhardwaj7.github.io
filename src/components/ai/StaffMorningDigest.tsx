@@ -76,7 +76,7 @@ export const StaffMorningDigest: React.FC<StaffMorningDigestProps> = ({
   return (
     <div
       data-lenis-prevent="true"
-      className={`flex h-[min(640px,calc(100dvh-235px))] min-h-[440px] flex-col overflow-hidden rounded-3xl border lg:h-[min(680px,calc(100vh-170px))] lg:min-h-[520px] ${
+      className={`flex h-[530px] flex-col overflow-hidden rounded-3xl border sm:h-[580px] lg:h-[min(680px,calc(100vh-170px))] lg:min-h-[520px] ${
         isHarley
           ? 'border-[#111827]/12 bg-white shadow-[0_24px_60px_rgba(15,23,42,0.08)]'
           : 'border-[#F5F3EE]/14 bg-[#0B0D11] shadow-[0_24px_80px_rgba(0,0,0,0.65)]'

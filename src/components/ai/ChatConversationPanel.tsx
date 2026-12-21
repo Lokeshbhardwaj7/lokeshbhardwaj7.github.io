@@ -350,7 +350,7 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
       } ${
         compact
           ? 'h-[min(590px,calc(100dvh-110px))]'
-          : 'h-[min(640px,calc(100dvh-235px))] min-h-[440px] lg:h-[min(680px,calc(100vh-170px))] lg:min-h-[520px]'
+          : 'h-[530px] sm:h-[580px] lg:h-[min(680px,calc(100vh-170px))] lg:min-h-[520px]'
       }`}
     >
       {/* Header */}
@@ -601,7 +601,7 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
                         }`}
                       >
                         <span>{link.label}</span>
-                        <ExternalLink className="h-2.5 w-2.5" />
+                        <ExternalLink className="h-2.5 w-2.5 shrink-0" />
                       </a>
                     ))}
                   </div>
