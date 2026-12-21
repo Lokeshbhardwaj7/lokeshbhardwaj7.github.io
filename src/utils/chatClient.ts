@@ -275,6 +275,7 @@ export async function sendChatMessage(
     const data = (await response.json()) as {
       ok?: boolean;
       reply?: string;
+      suggestions?: Array<{ label: string; prompt: string }>;
       fallbackRequired?: boolean;
     };
 
@@ -294,6 +295,7 @@ export async function sendChatMessage(
       source: 'gemini',
       links: enrichment.links,
       openCallbackForm: enrichment.openCallbackForm,
+      suggestions: Array.isArray(data.suggestions) ? data.suggestions : undefined,
     };
   } catch {
     return getFallbackReply(presetId, message, language);

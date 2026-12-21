@@ -57,6 +57,16 @@ const CORS_HEADERS: Record<string, string> = {
 const RATE_WINDOW_MS = 60_000;
 const RATE_MAX_REQUESTS = 20;
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+const DEMO_ALERT_COOLDOWN_MS = 5 * 60_000;
+const demoAlertHistory = new Map<string, number>();
+
+function shouldSendDemoAlert(alertKey: string): boolean {
+  const now = Date.now();
+  const last = demoAlertHistory.get(alertKey) ?? 0;
+  if (now - last < DEMO_ALERT_COOLDOWN_MS) return false;
+  demoAlertHistory.set(alertKey, now);
+  return true;
+}
 
 function isRateLimited(ipKey: string): boolean {
   const now = Date.now();
@@ -327,6 +337,36 @@ export async function POST(request: Request): Promise<Response> {
         );
       }
 
+      // Silent Demo-Open Alert to Lokesh's Sheet/Email when a CLIENT unlocks their private link
+      const leadWebhookUrl = getEnv('LEAD_WEBHOOK_URL');
+      const clientIp =
+        request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+        request.headers.get('x-real-ip') ||
+        'unknown';
+      if (leadWebhookUrl && shouldSendDemoAlert(`${clientIp}:${auth.allowedPreset}`)) {
+        const alertController = new AbortController();
+        const alertTimer = setTimeout(() => alertController.abort(), 3200);
+        try {
+          await fetch(leadWebhookUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            redirect: 'follow',
+            body: JSON.stringify({
+              eventType: 'demo_opened',
+              presetId: auth.allowedPreset,
+              businessName: auth.allowedPreset,
+              timestamp: new Date().toISOString(),
+              userAgent: (request.headers.get('user-agent') || '').slice(0, 160),
+            }),
+            signal: alertController.signal,
+          });
+        } catch {
+          // Never block client unlock if webhook times out
+        } finally {
+          clearTimeout(alertTimer);
+        }
+      }
+
       return jsonResponse(
         {
           ok: true,
@@ -506,6 +546,9 @@ export async function POST(request: Request): Promise<Response> {
           ? '\nActive UI language: Farsi / Persian (FA). Reply in polite, refined Persian (Farsi).'
           : '\nActive UI language: English (EN). Reply in clear, natural English.';
 
+    const jsonInstruction =
+      '\nReturn valid JSON with "reply" (your concise conversational response) and "suggestions" (2 to 3 short 2-5 word follow-up chip buttons in the same active language, each with "label" and "prompt" tailored to the user\'s next logical step).';
+
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 9000);
 
@@ -520,12 +563,31 @@ export async function POST(request: Request): Promise<Response> {
           },
           body: JSON.stringify({
             systemInstruction: {
-              parts: [{ text: PRESET_SYSTEM_PROMPTS[presetId] + languageDirective }],
+              parts: [{ text: PRESET_SYSTEM_PROMPTS[presetId] + languageDirective + jsonInstruction }],
             },
             contents,
             generationConfig: {
               temperature: 0.35,
-              maxOutputTokens: 420,
+              maxOutputTokens: 520,
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: 'OBJECT',
+                properties: {
+                  reply: { type: 'STRING' },
+                  suggestions: {
+                    type: 'ARRAY',
+                    items: {
+                      type: 'OBJECT',
+                      properties: {
+                        label: { type: 'STRING' },
+                        prompt: { type: 'STRING' },
+                      },
+                      required: ['label', 'prompt'],
+                    },
+                  },
+                },
+                required: ['reply', 'suggestions'],
+              },
               thinkingConfig: {
                 thinkingBudget: 0,
               },
@@ -550,19 +612,51 @@ export async function POST(request: Request): Promise<Response> {
         }>;
       };
 
-      const replyText = data?.candidates?.[0]?.content?.parts
+      const rawText = data?.candidates?.[0]?.content?.parts
         ?.map((part) => part.text ?? '')
         .join('')
         .trim();
 
-      if (!replyText) {
+      if (!rawText) {
         return jsonResponse({ ok: false, fallbackRequired: true, reason: 'empty_reply' }, 200);
+      }
+
+      let replyText = rawText;
+      let suggestions: Array<{ label: string; prompt: string }> = [];
+
+      try {
+        const parsedJson = JSON.parse(rawText) as {
+          reply?: unknown;
+          suggestions?: Array<{ label?: unknown; prompt?: unknown }>;
+        };
+        if (typeof parsedJson.reply === 'string' && parsedJson.reply.trim()) {
+          replyText = parsedJson.reply.trim();
+        }
+        if (Array.isArray(parsedJson.suggestions)) {
+          suggestions = parsedJson.suggestions
+            .filter(
+              (s) =>
+                Boolean(s) &&
+                typeof s.label === 'string' &&
+                s.label.trim().length > 0 &&
+                typeof s.prompt === 'string' &&
+                s.prompt.trim().length > 0
+            )
+            .slice(0, 3)
+            .map((s) => ({
+              label: (s.label as string).trim().slice(0, 42),
+              prompt: (s.prompt as string).trim().slice(0, 220),
+            }));
+        }
+      } catch {
+        // If Gemini returned plain text instead of JSON, keep rawText cleanly
       }
 
       return jsonResponse(
         {
           ok: true,
           reply: replyText,
+          suggestions,
           source: 'gemini',
         },
         200

@@ -124,6 +124,7 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
   const [cbSubmitting, setCbSubmitting] = useState(false);
   const [cbSubmittedNote, setCbSubmittedNote] = useState<string | null>(null);
   const [cbError, setCbError] = useState<string | null>(null);
+  const [waCopied, setWaCopied] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -198,9 +199,29 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
       ...messages.filter((m) => m.role === 'user').map((m) => m.content),
       trimmed,
     ];
-    setSuggestedChips(
-      getSmartFollowUpChips(presetId, trimmed, reply.text, language, askedTexts)
-    );
+    if (reply.suggestions && reply.suggestions.length > 0) {
+      setSuggestedChips(
+        reply.suggestions.map((s, idx) => {
+          const lower = `${s.label} ${s.prompt}`.toLowerCase();
+          const isCallback =
+            lower.includes('callback') ||
+            lower.includes('rückruf') ||
+            lower.includes('تماس') ||
+            lower.includes('رزرو') ||
+            lower.includes('book');
+          return {
+            id: `ai-chip-${Date.now()}-${idx}`,
+            label: { en: s.label, de: s.label, fa: s.label },
+            prompt: { en: s.prompt, de: s.prompt, fa: s.prompt },
+            action: isCallback ? 'callback' : undefined,
+          };
+        })
+      );
+    } else {
+      setSuggestedChips(
+        getSmartFollowUpChips(presetId, trimmed, reply.text, language, askedTexts)
+      );
+    }
 
     if (reply.openCallbackForm) {
       setShowCallbackForm(true);
@@ -278,6 +299,39 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
         timestamp: formatNowTime(),
       },
     ]);
+  };
+
+  const buildWhatsAppHandoff = () => {
+    const userTurns = messages
+      .filter((m) => m.role === 'user')
+      .slice(-3)
+      .map((m) => m.content);
+    const summary =
+      userTurns.length > 0
+        ? `Hi ${preset.businessName}, I was just chatting with your AI Concierge (${language.toUpperCase()}) regarding: ${userTurns.join(' | ')}`
+        : `Hi ${preset.businessName}, I would like to enquire via your Harley Street AI Concierge.`;
+    return summary;
+  };
+
+  const handleWhatsAppHandoff = async (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (!preset.whatsappUrl) return;
+    const summary = buildWhatsAppHandoff();
+    try {
+      await navigator.clipboard.writeText(summary);
+      setWaCopied(true);
+      window.setTimeout(() => setWaCopied(false), 3000);
+    } catch {
+      // Ignore clipboard failure
+    }
+    // For numeric wa.me/<digits> URLs, ?text= pre-fills directly; wa.me/message/ links keep clean URL + clipboard copy
+    if (/^https:\/\/wa\.me\/\d+/.test(preset.whatsappUrl)) {
+      e.preventDefault();
+      window.open(
+        `${preset.whatsappUrl}?text=${encodeURIComponent(summary)}`,
+        '_blank',
+        'noopener,noreferrer'
+      );
+    }
   };
 
   const bookingHref =
@@ -435,6 +489,7 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
                 href={bookingHref}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={preset.whatsappUrl ? handleWhatsAppHandoff : undefined}
                 className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-mono text-[10px] transition-colors ${
                   isHarley
                     ? 'border-[#B5904B]/40 bg-[#B5904B]/10 text-[#7A5E28] hover:bg-[#B5904B] hover:text-white'
@@ -442,7 +497,11 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
                 }`}
               >
                 <CalendarCheck2 className="h-3 w-3" />
-                <span>{preset.bookingUrl?.platform}</span>
+                <span>
+                  {waCopied
+                    ? 'Summary Copied → WhatsApp'
+                    : preset.bookingUrl?.platform}
+                </span>
                 <ExternalLink className="h-2.5 w-2.5" />
               </a>
             )}

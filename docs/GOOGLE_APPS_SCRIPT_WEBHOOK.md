@@ -14,6 +14,7 @@ This guide connects your **30-Second Quick Callback Form** (in `Ask Lokesh AI` a
 ```javascript
 const SPREADSHEET_ID = '1shr-Bgh8QQzZeyZevzBs6PD3FaOjfiQArRsR17_uOmA';
 const SHEET_NAME = 'AI_Captured_Leads';
+const DEMO_ALERTS_SHEET = 'Demo_Open_Alerts';
 const ALERT_EMAIL = 'lokeshbhardwajlj@gmail.com';
 
 function doPost(e) {
@@ -22,6 +23,40 @@ function doPost(e) {
     const data = JSON.parse(raw);
 
     const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+    const istNow = Utilities.formatDate(
+      new Date(),
+      'Asia/Kolkata',
+      'yyyy-MM-dd HH:mm:ss'
+    );
+
+    // 1. Live Demo Open Alert (when an invited client unlocks their private link)
+    if (data.eventType === 'demo_opened') {
+      let alertSheet = ss.getSheetByName(DEMO_ALERTS_SHEET);
+      if (!alertSheet) {
+        alertSheet = ss.insertSheet(DEMO_ALERTS_SHEET);
+        alertSheet.appendRow(['Opened At (IST)', 'Preset ID', 'Client / Demo', 'Device / User Agent']);
+        alertSheet.getRange(1, 1, 1, 4).setFontWeight('bold');
+        alertSheet.setFrozenRows(1);
+      }
+      alertSheet.appendRow([
+        istNow,
+        data.presetId || '',
+        data.businessName || data.presetId || '',
+        data.userAgent || '',
+      ]);
+
+      MailApp.sendEmail(
+        ALERT_EMAIL,
+        `👀 [Demo Opened] ${data.presetId || 'Client'} just viewed their AI preview!`,
+        `Your private client preview was just unlocked:\n\nTime (IST): ${istNow}\nPreset: ${data.presetId}\nDevice: ${data.userAgent || '-'}\n\nSheet: https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/edit`
+      );
+
+      return ContentService.createTextOutput(
+        JSON.stringify({ ok: true, eventType: 'demo_opened' })
+      ).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // 2. 30-Second Callback Lead Capture
     let sheet = ss.getSheetByName(SHEET_NAME);
 
     if (!sheet) {
@@ -42,12 +77,6 @@ function doPost(e) {
       sheet.getRange(1, 1, 1, 11).setFontWeight('bold');
       sheet.setFrozenRows(1);
     }
-
-    const istNow = Utilities.formatDate(
-      new Date(),
-      'Asia/Kolkata',
-      'yyyy-MM-dd HH:mm:ss'
-    );
 
     sheet.appendRow([
       istNow,

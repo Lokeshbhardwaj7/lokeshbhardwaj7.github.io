@@ -15,6 +15,7 @@ export interface ChatAssistantReply {
   source: 'gemini' | 'fallback';
   openCallbackForm?: boolean;
   links?: AssistantLink[];
+  suggestions?: Array<{ label: string; prompt: string }>;
 }
 
 function includesAny(text: string, terms: string[]): boolean {
