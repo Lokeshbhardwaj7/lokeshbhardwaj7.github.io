@@ -461,6 +461,83 @@ export function getSmartFollowUpChips(
         ),
       ];
     }
+  } else if (presetId === 'contractor') {
+    if (hasAny(combined, ['hvac', 'ac', 'cool', 'heat', 'furnace', 'diagnostic'])) {
+      candidates = [
+        buildChip(
+          'dyn-con-slots',
+          'See Today 2h Arrival Windows',
+          'Arrival Windows',
+          'What are the next available 2-hour HVAC arrival windows today in Central Time?',
+          'Arrival windows?'
+        ),
+        buildChip(
+          'dyn-con-tuneup',
+          '$69 Seasonal AC Tune-Up',
+          '$69 Tune-Up',
+          'Tell me what is included in the $69 seasonal AC precision tune-up.',
+          'Tune-up details?'
+        ),
+        buildChip(
+          'dyn-con-cb',
+          'Lock HVAC Arrival Window (30s)',
+          'Lock Window',
+          'Lock in my 2-hour HVAC arrival window via the 30-second dispatch form.',
+          'Lock window.',
+          'callback'
+        ),
+      ];
+    } else if (hasAny(combined, ['plumb', 'burst', 'pipe', 'leak', 'water heater', 'roof', 'hail', 'storm'])) {
+      candidates = [
+        buildChip(
+          'dyn-con-emerg',
+          'Urgent 60–90m Dispatch',
+          'Emergency Dispatch',
+          'We need urgent 60 to 90 minute emergency dispatch right now.',
+          'Emergency dispatch.',
+          'callback'
+        ),
+        buildChip(
+          'dyn-con-roof2',
+          'Free Insurance Photo Report',
+          'Roof Inspection',
+          'Does your free 15-point roof inspection include photos for homeowners insurance claims?',
+          'Insurance photos?'
+        ),
+        buildChip(
+          'dyn-con-hvac2',
+          'HVAC Diagnostic ($89 Waived)',
+          'HVAC Repair',
+          'How does the $89 HVAC diagnostic waived with repair work?',
+          'HVAC diagnostic?'
+        ),
+      ];
+    } else {
+      candidates = [
+        buildChip(
+          'dyn-con-hvac3',
+          'AC Not Cooling ($89 Waived)',
+          'HVAC Help',
+          'My AC stopped cooling — how fast can a technician arrive today and what is the diagnostic fee?',
+          'AC repair?'
+        ),
+        buildChip(
+          'dyn-con-plumb3',
+          'Burst Pipe / Leak Triage',
+          'Plumbing Triage',
+          'We have an urgent water leak / pipe issue — can you dispatch an emergency plumber?',
+          'Plumbing triage?'
+        ),
+        buildChip(
+          'dyn-con-cb3',
+          'Lock Arrival Window (30s)',
+          'Book Window',
+          'I want to lock in the next available arrival window via the 30-second dispatch callback.',
+          'Book window.',
+          'callback'
+        ),
+      ];
+    }
   }
 
   // Filter out chips whose prompt was already asked in this session

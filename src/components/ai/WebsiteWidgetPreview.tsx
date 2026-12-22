@@ -32,6 +32,7 @@ const DEFAULT_DOMAINS: Record<PresetId, string> = {
   salon: 'https://www.luxehairstudio.co.uk',
   chauffeur: 'https://www.apexchauffeur.ae',
   shahin: 'https://www.shahin.org.uk',
+  contractor: 'https://www.apexhomeservices-us.com',
 };
 
 export const WebsiteWidgetPreview: React.FC<WebsiteWidgetPreviewProps> = ({

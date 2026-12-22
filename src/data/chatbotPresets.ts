@@ -5,7 +5,8 @@ export type PresetId =
   | 'fieltsch'
   | 'salon'
   | 'chauffeur'
-  | 'shahin';
+  | 'shahin'
+  | 'contractor';
 
 export type ChatLanguage = 'en' | 'de' | 'fa';
 
@@ -58,7 +59,7 @@ export interface ChatbotPreset {
   assistantName: string;
   tagline: LocalizedText;
   location: string;
-  category: 'portfolio' | 'dental' | 'beauty' | 'luxury-mobility' | 'aesthetics';
+  category: 'portfolio' | 'dental' | 'beauty' | 'luxury-mobility' | 'aesthetics' | 'home-services';
   hasBilingual: boolean;
   secondaryLanguage?: 'de' | 'fa';
   defaultLanguage: ChatLanguage;
@@ -101,6 +102,7 @@ export const PRESET_ORDER: PresetId[] = [
   'salon',
   'chauffeur',
   'shahin',
+  'contractor',
 ];
 
 export function isPresetId(value: string | null | undefined): value is PresetId {
@@ -1231,6 +1233,167 @@ export const CHATBOT_PRESETS: Record<PresetId, ChatbotPreset> = {
         source: 'after-hours-sample',
         segment: 'clinic',
         extraContext: 'Harley Street Clinic Patient · Farsi Preferred',
+      },
+    ],
+  },
+
+  contractor: {
+    id: 'contractor',
+    shortLabel: 'US Home Services',
+    categoryLabel: {
+      en: 'US Home Services · HVAC, Plumbing & Roofing',
+      de: 'Haustechnik & Notdienst',
+    },
+    businessName: 'Apex Home Services',
+    assistantName: 'Apex 24/7 Dispatch AI',
+    tagline: {
+      en: 'Austin · Phoenix · Dallas — Licensed HVAC, Plumbing & Storm Roofing with 2-hour arrival windows & after-hours emergency triage',
+      de: '24/7 Haustechnik, Klima & Sanitär Notdienst',
+    },
+    location: 'Austin, TX · Phoenix, AZ · Dallas, TX',
+    category: 'home-services',
+    hasBilingual: false,
+    defaultLanguage: 'en',
+    accentHex: '#F59E0B',
+    badgeText: {
+      en: '24/7 Emergency Dispatch · Same-Day 2h Arrival Windows',
+    },
+    greeting: {
+      en: "Hi, I'm the 24/7 Dispatch Assistant for Apex Home Services (Austin, Phoenix & Dallas). Tell me if you need HVAC cooling/heating repair, urgent plumbing, or a storm roof inspection — I can check next arrival windows and dispatch a licensed tech.",
+    },
+    openingHours: {
+      en: 'Standard Service: Mon–Sat 07:00–19:00 CT · 24/7 After-Hours Emergency Triage (AC Out, Burst Pipe, Active Roof Leak)',
+    },
+    phoneDisplay: '(512) 555-0194 (Demo Line)',
+    emailDisplay: 'dispatch@apexhomeservices-demo.example',
+    bookingUrl: {
+      en: '#quick-callback',
+      label: { en: 'Lock Arrival Window / Dispatch Callback' },
+      platform: '24/7 Dispatch Desk',
+    },
+    pricingOrRoutes: [
+      {
+        id: 'hvac-diag',
+        label: { en: 'HVAC AC / Heating Diagnostic & Repair' },
+        detail: {
+          en: 'Full system check, refrigerant pressure test & same-day repair options ($89 diagnostic waived with repair).',
+        },
+        price: '$89 (Waived)',
+        durationOrCapacity: '2h Arrival Window',
+      },
+      {
+        id: 'plumb-emerg',
+        label: { en: 'Plumbing, Burst Pipe & Water Heater Triage' },
+        detail: {
+          en: 'Priority leak containment, slab/line diagnostics, and tankless or standard water heater swap.',
+        },
+        price: '$79 Dispatch',
+        durationOrCapacity: '60–90m Emergency',
+      },
+      {
+        id: 'roof-scan',
+        label: { en: 'Storm Hail & Roof Leak Inspection' },
+        detail: {
+          en: '15-point shingle/flashing inspection with drone & moisture photos formatted for insurance claims.',
+        },
+        price: 'Free Check',
+        durationOrCapacity: '45m · Claim Photos',
+      },
+      {
+        id: 'ac-tuneup',
+        label: { en: 'Seasonal AC Precision Tune-Up' },
+        detail: {
+          en: 'Coil wash, capacitor/amp draw test & filter swap before peak summer heat.',
+        },
+        price: '$69 Special',
+        durationOrCapacity: '60m Service',
+      },
+    ],
+    quickChips: [
+      {
+        id: 'con-hvac',
+        label: { en: 'HVAC / AC Not Cooling' },
+        prompt: {
+          en: 'My AC stopped cooling — how fast can a technician arrive today and what is the diagnostic fee?',
+        },
+      },
+      {
+        id: 'con-plumb',
+        label: { en: 'Plumbing / Burst Pipe' },
+        prompt: {
+          en: 'We have an urgent water leak / pipe issue — can you dispatch an emergency plumber?',
+        },
+      },
+      {
+        id: 'con-roof',
+        label: { en: 'Roof Leak & Storm Check' },
+        prompt: {
+          en: 'I need a roof leak or storm damage inspection — do you offer free estimates and insurance photo reports?',
+        },
+      },
+      {
+        id: 'con-cb',
+        label: { en: 'Lock Arrival Window (30s)' },
+        prompt: {
+          en: 'I want to lock in the next available arrival window via the 30-second dispatch callback.',
+        },
+        action: 'callback',
+      },
+    ],
+    callbackTitle: {
+      en: '30-Second Priority Dispatch Request',
+    },
+    callbackSubtitle: {
+      en: 'Enter your ZIP/issue & mobile — our dispatcher locks your 2-hour arrival window immediately.',
+    },
+    callbackPlaceholder: {
+      en: 'e.g. Austin 78704 — AC blowing warm air, need today afternoon arrival window',
+    },
+    guardrailsNote: {
+      en: 'Emergency Safety First: If you smell natural gas, evacuate immediately and call 911 / your gas utility. For active burst pipes, shut off the main water valve while our dispatcher confirms arrival.',
+    },
+    sampleMorningDigest: [
+      {
+        id: 'con-seed-1',
+        presetId: 'contractor',
+        name: 'Marcus Miller (Austin 78704)',
+        phone: '+1 (512) 555-0148',
+        inquiry: 'UPSTAIRS AC BLOWING WARM AIR (96°F inside) — Requesting first morning HVAC arrival window.',
+        preferredLang: 'en',
+        timestamp: '06:42 AM',
+        isoTime: '2026-12-22T06:42:00Z',
+        priority: 'urgent',
+        status: 'new',
+        source: 'after-hours-sample',
+        extraContext: 'HVAC No-Cool Triage · $89 Diagnostic Waived w/ Repair',
+      },
+      {
+        id: 'con-seed-2',
+        presetId: 'contractor',
+        name: 'Elena Ramirez (Phoenix 85016)',
+        phone: '+1 (602) 555-0192',
+        inquiry: 'Water heater leaking in garage — shut valve off, needs 60-90m plumber dispatch.',
+        preferredLang: 'en',
+        timestamp: '05:55 AM',
+        isoTime: '2026-12-22T05:55:00Z',
+        priority: 'urgent',
+        status: 'pending-callback',
+        source: 'after-hours-sample',
+        extraContext: 'Plumbing Emergency · Main Valve Shut Off',
+      },
+      {
+        id: 'con-seed-3',
+        presetId: 'contractor',
+        name: 'Travis Brooks (Dallas 75214)',
+        phone: '+1 (214) 555-0177',
+        inquiry: 'Ceiling water spot after last night hail storm — booking Free 15-Pt Roof Inspection + claim photo report.',
+        preferredLang: 'en',
+        timestamp: '07:18 AM',
+        isoTime: '2026-12-22T07:18:00Z',
+        priority: 'booking',
+        status: 'new',
+        source: 'after-hours-sample',
+        extraContext: 'Storm Roofing · Insurance Photo Report Needed',
       },
     ],
   },

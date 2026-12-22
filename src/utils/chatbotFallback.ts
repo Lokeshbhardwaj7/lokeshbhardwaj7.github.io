@@ -152,6 +152,28 @@ export function detectQualifierIntent(
       'saas',
     ]);
   }
+  if (presetId === 'contractor') {
+    return includesAny(combined, [
+      'hvac',
+      'ac',
+      'cool',
+      'heat',
+      'furnace',
+      'plumb',
+      'pipe',
+      'leak',
+      'water heater',
+      'drain',
+      'roof',
+      'hail',
+      'storm',
+      'shingle',
+      'inspect',
+      'diagnostic',
+      'emergenc',
+      'repair',
+    ]);
+  }
   return false;
 }
 
@@ -763,6 +785,53 @@ function getChauffeurReply(query: string): ChatAssistantReply {
   };
 }
 
+function getContractorReply(query: string): ChatAssistantReply {
+  if (includesAny(query, ['gas', 'smell', 'spark', 'fire', 'electrical'])) {
+    return {
+      text: "**Immediate Safety Step:** If you smell natural gas or see sparking panels, **evacuate the property immediately and call 911 or your utility gas emergency line.** Once everyone is safe, leave your details below for licensed follow-up repair.",
+      source: 'fallback',
+      openCallbackForm: true,
+    };
+  }
+
+  if (includesAny(query, ['burst', 'flood', 'plumb', 'pipe', 'water heater', 'leak', 'drain'])) {
+    return {
+      text: "**24/7 Plumbing & Water Leak Triage:**\n• For active leaks, turn off your **main water shutoff valve** right away.\n• **Dispatch Fee:** **$79** with **60–90 min emergency dispatch** across Austin, Phoenix & Dallas.\n• Pick your trade or lock an urgent arrival window right inside chat.",
+      source: 'fallback',
+      showQualifier: true,
+    };
+  }
+
+  if (includesAny(query, ['roof', 'hail', 'storm', 'shingle', 'ceiling', 'insurance', 'claim'])) {
+    return {
+      text: "**Storm Damage & Roofing Inspection:**\n• **Free 15-Point Roof Inspection** including high-res moisture & hail damage photos formatted for **insurance claims**.\n• Emergency tarping available today if water is actively entering.\n• Select Roofing below or open **Live Slots** to lock a US Central arrival window.",
+      source: 'fallback',
+      showQualifier: true,
+    };
+  }
+
+  if (includesAny(query, ['ac', 'hvac', 'cool', 'heat', 'furnace', 'air', 'warm', 'diagnostic', 'tune'])) {
+    return {
+      text: "**HVAC No-Cool & Heating Rescue:**\n• **Diagnostic Fee:** **$89 (100% waived if you proceed with the repair)** — same-day 2-hour arrival windows in Austin, Phoenix & Dallas.\n• Seasonal **AC Precision Tune-Up: $69 Special**.\n• Tap HVAC in the quick check below or grab an open arrival slot!",
+      source: 'fallback',
+      showQualifier: true,
+    };
+  }
+
+  if (includesAny(query, ['book', 'callback', 'dispatch', 'window', 'lock', 'schedule', 'slot'])) {
+    return {
+      text: "Let's lock in your **2-hour arrival window**! Share your ZIP code, issue (HVAC/Plumbing/Roofing), and mobile number in the 30-second dispatch card below — it logs straight into the Morning Dispatch Digest.",
+      source: 'fallback',
+      openCallbackForm: true,
+    };
+  }
+
+  return {
+    text: "Welcome to **Apex Home Services** (Austin, Phoenix & Dallas). Ask about **HVAC cooling repair ($89 waived w/ repair)**, **urgent plumbing ($79 dispatch)**, **free storm roof inspections**, or tap **Live Slots** for today's US Central arrival windows.",
+    source: 'fallback',
+  };
+}
+
 export function getFallbackReply(
   presetId: PresetId,
   userMessage: string,
@@ -788,6 +857,9 @@ export function getFallbackReply(
       break;
     case 'shahin':
       reply = getShahinReply(normalized, language);
+      break;
+    case 'contractor':
+      reply = getContractorReply(normalized);
       break;
   }
 

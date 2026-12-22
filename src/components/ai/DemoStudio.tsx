@@ -21,6 +21,7 @@ import {
   ShieldCheck,
   Sparkles,
   Sun,
+  Wrench,
 } from 'lucide-react';
 import {
   CHATBOT_PRESETS,
@@ -916,6 +917,44 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
                       </div>
                       <span className="shrink-0 rounded-full border border-[#B5904B]/40 bg-white px-2.5 py-1 font-mono text-[10px] font-semibold text-[#8C6D32]">
                         {item.price}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* US Home Services / Contractor Dispatch Rate Helper */}
+            {activePreset === 'contractor' && preset.pricingOrRoutes && (
+              <div className="rounded-3xl border border-[#F5F3EE]/12 bg-[#0B0D11] p-5">
+                <p className="flex items-center gap-2 font-mono text-xs font-semibold text-amber-300 uppercase">
+                  <Wrench className="h-4 w-4" />
+                  <span>24/7 Trade Rates &amp; Arrival Dispatch</span>
+                </p>
+                <div className="mt-3 space-y-2">
+                  {preset.pricingOrRoutes.map((svc) => (
+                    <button
+                      key={svc.id}
+                      type="button"
+                      onClick={() =>
+                        triggerChatAction(
+                          `Dispatch ${svc.label.en} (${svc.price})`,
+                          true,
+                          `${svc.label.en} (${svc.durationOrCapacity}) — ${svc.price}`
+                        )
+                      }
+                      className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#F5F3EE]/10 bg-[#080A0E] p-3 text-left transition-colors hover:border-amber-400/40"
+                    >
+                      <div>
+                        <p className="text-xs font-semibold text-[#F5F3EE]">
+                          {svc.label.en}
+                        </p>
+                        <p className="mt-0.5 font-mono text-[10px] text-[#98A0AD]">
+                          {svc.durationOrCapacity}
+                        </p>
+                      </div>
+                      <span className="shrink-0 font-mono text-xs font-bold text-amber-300">
+                        {svc.price}
                       </span>
                     </button>
                   ))}

@@ -288,6 +288,47 @@ function getOptions(presetId: PresetId, lang: ChatLanguage): {
     };
   }
 
+  if (presetId === 'contractor') {
+    return {
+      title: '24/7 Trade & Arrival Window Qualifier',
+      ctaLabel: 'Lock Priority Arrival Window',
+      options: [
+        {
+          id: 'hvac',
+          tabLabel: 'HVAC Cooling / Heat',
+          badge: '$89 Waived w/ Repair',
+          headline: 'HVAC System Diagnostic & Cooling Rescue (2h Window)',
+          detail: 'Refrigerant pressure check, airflow & capacitor repair — $89 diagnostic fee 100% waived when repaired.',
+          prefill: 'HVAC Service — AC / Heating Issue (Austin/Phoenix/Dallas) — Requesting 2h Arrival Window',
+        },
+        {
+          id: 'plumbing',
+          tabLabel: 'Plumbing & Leaks',
+          badge: '60–90m Priority',
+          headline: 'Urgent Pipe Burst, Slab Leak & Water Heater Triage',
+          detail: '$79 dispatch fee across Austin, Phoenix & Dallas with immediate main shutoff guidance while en route.',
+          prefill: 'Plumbing Triage — Leak / Water Heater / Drain Issue — Requesting 60-90m Dispatch',
+        },
+        {
+          id: 'roofing',
+          tabLabel: 'Roof & Storm',
+          badge: 'Free 15-Pt Scan',
+          headline: 'Hail, Shingle & Active Roof Leak Inspection',
+          detail: 'Free 45-min roof inspection including high-res moisture photos formatted for homeowners insurance claims.',
+          prefill: 'Roofing Inspection — Booking Free 15-Point Storm / Leak Check + Claim Report',
+        },
+        {
+          id: 'emergency',
+          tabLabel: 'After-Hours Urgent',
+          badge: '24/7 Live Dispatch',
+          headline: 'Same-Day / Night Emergency Dispatch Standby',
+          detail: 'Priority on-call technician routing for active flooding, indoor heat >90°F, or storm breach.',
+          prefill: 'URGENT 24/7 Dispatch Needed — Requesting Next On-Call Tech Callback:',
+        },
+      ],
+    };
+  }
+
   return {
     title: 'Project Scope & Deliverable Check',
     ctaLabel: 'Send Pre-Filled Scope',

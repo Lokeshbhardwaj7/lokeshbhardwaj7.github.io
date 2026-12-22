@@ -109,6 +109,21 @@ const PRESET_SCHEDULES: Record<PresetId, PresetScheduleProfile> = {
       ],
     },
   },
+  contractor: {
+    timezone: 'America/Chicago',
+    timezoneShort: 'US Central (CT · Austin/Dallas)',
+    closedWeekdays: [],
+    times: ['60–90m Standby', '13:00–15:00 CT', '16:00–18:00 CT', '08:00–10:00 CT'],
+    services: {
+      en: [
+        'Urgent Emergency Dispatch',
+        'HVAC No-Cool 2h Window',
+        'Plumbing Leak / Water Heater',
+        'Free 15-Pt Roof Inspection',
+      ],
+      de: ['Notdienst Dispatch', 'Klima-Service', 'Sanitär-Fenster', 'Dach-Check'],
+    },
+  },
 };
 
 function getZonedDateParts(date: Date, timeZone: string): {
@@ -181,6 +196,33 @@ export function generateSmartOpenSlots(
       timezone: profile.timezone,
       timezoneShort: profile.timezoneShort,
       lastSyncedLabel: lang === 'de' ? 'Live-Disposition aktiv' : '24/7 Dispatch Ready',
+      slots,
+    };
+  }
+
+  if (presetId === 'contractor') {
+    const tomorrow = new Date(now.getTime() + 86_400_000);
+    const todayFormatted = formatLocalizedDate(now, profile.timezone, lang);
+    const tomorrowFormatted = formatLocalizedDate(tomorrow, profile.timezone, lang);
+
+    for (let i = 0; i < 4; i += 1) {
+      const isEmergencyOrToday = i < 3;
+      slots.push({
+        id: `slot-${presetId}-${i}`,
+        dayLabel: i === 0 ? '24/7 Priority' : isEmergencyOrToday ? 'Today' : 'Tomorrow',
+        dateLabel: isEmergencyOrToday ? todayFormatted : tomorrowFormatted,
+        timeLabel: profile.times[i],
+        practitionerOrService: servicePool[i % servicePool.length],
+        status: i === 0 || i === 1 ? 'last-slot' : 'open',
+      });
+    }
+
+    return {
+      ok: true,
+      source: 'smart-schedule',
+      timezone: profile.timezone,
+      timezoneShort: profile.timezoneShort,
+      lastSyncedLabel: '24/7 Trade Dispatch Ready',
       slots,
     };
   }

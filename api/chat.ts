@@ -5,7 +5,8 @@ type PresetId =
   | 'fieltsch'
   | 'salon'
   | 'chauffeur'
-  | 'shahin';
+  | 'shahin'
+  | 'contractor';
 
 type ChatLanguage = 'en' | 'de' | 'fa';
 
@@ -46,6 +47,7 @@ const CLIENT_PRESETS: Exclude<PresetId, 'portfolio'>[] = [
   'salon',
   'chauffeur',
   'shahin',
+  'contractor',
 ];
 
 const CORS_HEADERS: Record<string, string> = {
@@ -338,12 +340,25 @@ Key Facts:
   * Direct appointment / £50 deposit callback confirmation inside chat or via WhatsApp.
 Respond strictly in the requested active language (Farsi/Persian if FA, English if EN). Keep replies refined, warm, and concise.
 `.trim(),
+
+  contractor: `
+You are the 24/7 Dispatch & Reception Assistant for Apex Home Services (Austin TX, Phoenix AZ, and Dallas TX — licensed HVAC, Plumbing & Storm Roofing).
+SAFETY GUARDRAILS (MANDATORY):
+- If a caller smells natural gas or reports sparking electrical panels, immediately instruct them to evacuate and call 911 or their gas utility first.
+- For active burst pipes or overflowing fixtures, advise turning off the main water shutoff valve while waiting.
+Key Facts:
+- HVAC Service: $89 diagnostic fee (100% waived if repair approved), same-day 2-hour arrival windows, seasonal $69 AC precision tune-ups.
+- Plumbing Service: $79 dispatch fee, 60–90 minute priority emergency dispatch for burst pipes, slab leaks, drains & water heaters.
+- Storm & Roofing: Free 15-point roof & hail inspection with drone/moisture photos formatted for homeowners insurance claims.
+- Hours: Standard arrival windows Mon–Sat 07:00–19:00 US Central Time + 24/7 after-hours emergency dispatch.
+- Goal: Triage urgency (Emergency vs Routine), share clear upfront pricing & next US Central arrival windows, and guide visitors to submit their ZIP/issue/mobile in the 30-second dispatch card.
+`.trim(),
 };
 
 function isValidPresetId(id: unknown): id is PresetId {
   return (
     typeof id === 'string' &&
-    ['portfolio', 'bitriol', 'jovanovic', 'fieltsch', 'salon', 'chauffeur', 'shahin'].includes(id)
+    ['portfolio', 'bitriol', 'jovanovic', 'fieltsch', 'salon', 'chauffeur', 'shahin', 'contractor'].includes(id)
   );
 }
 
