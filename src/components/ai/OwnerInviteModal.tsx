@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Copy, KeyRound, ShieldCheck, X } from 'lucide-react';
+import { Check, Clock, Copy, KeyRound, ShieldCheck, X } from 'lucide-react';
 import {
   CHATBOT_PRESETS,
   PRESET_ORDER,
@@ -9,15 +9,18 @@ import {
 interface OwnerInviteModalProps {
   open: boolean;
   clientTokens?: Partial<Record<PresetId, string>>;
+  expiringTokens?: Partial<Record<PresetId, { token: string; expiresAt: number }>>;
   onClose: () => void;
 }
 
 export const OwnerInviteModal: React.FC<OwnerInviteModalProps> = ({
   open,
   clientTokens,
+  expiringTokens,
   onClose,
 }) => {
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [linkMode, setLinkMode] = useState<'expiring' | 'permanent'>('expiring');
 
   useEffect(() => {
     if (!open) return;
@@ -94,10 +97,54 @@ export const OwnerInviteModal: React.FC<OwnerInviteModalProps> = ({
           </span>
         </div>
 
-        <div className="mt-5 space-y-3">
+        {/* Link Expiry Mode Toggle */}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#F5F3EE]/10 bg-[#080A0E] p-2.5">
+          <span className="flex items-center gap-1.5 px-1 font-mono text-[11px] text-[#98A0AD]">
+            <Clock className="h-3.5 w-3.5 text-emerald-400" />
+            <span>Outreach Access Mode:</span>
+          </span>
+          <div className="inline-flex rounded-xl border border-[#F5F3EE]/12 bg-[#060709] p-0.5 font-mono text-[11px]">
+            <button
+              type="button"
+              onClick={() => setLinkMode('expiring')}
+              className={`rounded-lg px-3 py-1 transition-colors ${
+                linkMode === 'expiring'
+                  ? 'bg-emerald-400 font-semibold text-[#060709]'
+                  : 'text-[#98A0AD] hover:text-[#F5F3EE]'
+              }`}
+            >
+              7-Day Expiring
+            </button>
+            <button
+              type="button"
+              onClick={() => setLinkMode('permanent')}
+              className={`rounded-lg px-3 py-1 transition-colors ${
+                linkMode === 'permanent'
+                  ? 'bg-[#F5F3EE] font-semibold text-[#060709]'
+                  : 'text-[#98A0AD] hover:text-[#F5F3EE]'
+              }`}
+            >
+              Permanent Link
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-4 space-y-3">
           {privatePresets.map((id) => {
             const item = CHATBOT_PRESETS[id];
-            const token = clientTokens?.[id] || '';
+            const expEntry = expiringTokens?.[id];
+            const permanentToken = clientTokens?.[id] || '';
+            const token =
+              linkMode === 'expiring' && expEntry?.token
+                ? expEntry.token
+                : permanentToken;
+            const expiryDateLabel =
+              linkMode === 'expiring' && expEntry?.expiresAt
+                ? new Date(expEntry.expiresAt).toLocaleDateString('en-US', {
+                    month: 'short',
+                    day: 'numeric',
+                  })
+                : null;
             const inviteUrl = token
               ? `${origin}/?demo=${id}&key=${encodeURIComponent(token)}`
               : `${origin}/?demo=${id}`;
@@ -114,6 +161,9 @@ export const OwnerInviteModal: React.FC<OwnerInviteModalProps> = ({
                     </p>
                     <p className="font-mono text-[10px] text-[#98A0AD]">
                       Code: <span className="text-emerald-300">{token || 'Pending'}</span>
+                      {expiryDateLabel && (
+                        <span className="ml-2 text-[#D6C3A5]">· Expires {expiryDateLabel}</span>
+                      )}
                     </p>
                   </div>
 

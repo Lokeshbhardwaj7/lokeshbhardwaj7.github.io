@@ -15,8 +15,55 @@ export interface ChatAssistantReply {
   source: 'gemini' | 'fallback';
   openCallbackForm?: boolean;
   showQualifier?: boolean;
+  showSlots?: boolean;
   links?: AssistantLink[];
   suggestions?: Array<{ label: string; prompt: string }>;
+}
+
+export function detectSlotIntent(
+  userMessage: string,
+  replyText: string
+): boolean {
+  const combined = `${userMessage} ${replyText}`.toLowerCase();
+  // Never hijack medical emergencies with slot booking cards
+  if (
+    includesAny(combined, [
+      'zahnaerztekammer',
+      'ndz.at',
+      'emergency',
+      'notfall',
+      'notdienst',
+      'severe pain',
+      'swelling',
+    ])
+  ) {
+    return false;
+  }
+
+  return includesAny(combined, [
+    'available',
+    'availability',
+    'next slot',
+    'open slot',
+    'live slot',
+    'which time',
+    'what time',
+    'tomorrow',
+    'this week',
+    'termin',
+    'nächste',
+    'freie',
+    'wann',
+    'morgen',
+    'heute',
+    'uhrzeit',
+    'وقت خالی',
+    'نوبت',
+    'زمان',
+    'فردا',
+    'امروز',
+    'کی',
+  ]);
 }
 
 export function detectQualifierIntent(
@@ -748,5 +795,6 @@ export function getFallbackReply(
     ...reply,
     showQualifier:
       reply.showQualifier ?? detectQualifierIntent(presetId, normalized, reply.text),
+    showSlots: reply.showSlots ?? detectSlotIntent(normalized, reply.text),
   };
 }

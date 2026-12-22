@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   Bot,
   CalendarCheck2,
+  CalendarClock,
   CheckCircle2,
   Clock,
   ExternalLink,
@@ -32,6 +33,7 @@ import {
 import { AssistantLink } from '../../utils/chatbotFallback';
 import { getSmartFollowUpChips } from '../../utils/smartChips';
 import { InteractiveQualifierCard } from './InteractiveQualifierCard';
+import { LiveSlotPickerCard } from './LiveSlotPickerCard';
 
 interface BrowserSpeechResultEvent {
   results: ArrayLike<ArrayLike<{ transcript: string }>>;
@@ -141,6 +143,7 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
   const [isTyping, setIsTyping] = useState(false);
   const [streamingMsgId, setStreamingMsgId] = useState<string | null>(null);
   const [showQualifierCard, setShowQualifierCard] = useState(false);
+  const [showSlotsCard, setShowSlotsCard] = useState(false);
   const [lastEngine, setLastEngine] = useState<'gemini' | 'fallback' | null>(null);
   const [suggestedChips, setSuggestedChips] = useState<PresetQuickChip[]>(
     () => preset.quickChips
@@ -179,6 +182,7 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
     ]);
     setShowCallbackForm(false);
     setShowQualifierCard(false);
+    setShowSlotsCard(false);
     setStreamingMsgId(null);
     setCbSubmittedNote(null);
     setCbError(null);
@@ -198,7 +202,7 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
     const el = scrollRef.current;
     if (!el) return;
     el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
-  }, [messages, isTyping, showCallbackForm, showQualifierCard]);
+  }, [messages, isTyping, showCallbackForm, showQualifierCard, showSlotsCard]);
 
   const toggleVoiceInput = () => {
     if (isListening) {
@@ -276,6 +280,7 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
     setIsTyping(true);
     setStreamingMsgId(botMsgId);
     setShowQualifierCard(false);
+    setShowSlotsCard(false);
 
     const reply = await streamChatMessage(
       {
@@ -366,6 +371,8 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
       if (!cbInquiry.trim()) {
         setCbInquiry(trimmed);
       }
+    } else if (reply.showSlots) {
+      setShowSlotsCard(true);
     } else if (reply.showQualifier) {
       setShowQualifierCard(true);
     }
@@ -595,7 +602,11 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#F5F3EE]/12 bg-[#12161E] text-[#98A0AD] transition-colors hover:border-[#F5F3EE]/30 hover:text-[#F5F3EE]"
+                className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
+                  isHarley
+                    ? 'border-[#111827]/15 bg-white text-[#64748B] hover:border-[#B5904B] hover:text-[#0F172A]'
+                    : 'border-[#F5F3EE]/12 bg-[#12161E] text-[#98A0AD] hover:border-[#F5F3EE]/30 hover:text-[#F5F3EE]'
+                }`}
                 aria-label="Close AI Assistant"
               >
                 <X className="h-4 w-4" />
@@ -626,7 +637,10 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
 
             <button
               type="button"
-              onClick={() => setShowQualifierCard((prev) => !prev)}
+              onClick={() => {
+                setShowSlotsCard(false);
+                setShowQualifierCard((prev) => !prev);
+              }}
               className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10px] font-medium transition-colors ${
                 showQualifierCard
                   ? isHarley
@@ -647,6 +661,34 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
                 }`}
               />
               <span>{isDe ? 'Schnell-Check' : isFa ? 'بررسی سریع' : 'Quick Check'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowQualifierCard(false);
+                setShowSlotsCard((prev) => !prev);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10px] font-medium transition-colors ${
+                showSlotsCard
+                  ? isHarley
+                    ? 'border-[#0F172A] bg-[#0F172A] text-white'
+                    : 'border-emerald-400/50 bg-emerald-400/15 text-emerald-200'
+                  : isHarley
+                    ? 'border-[#111827]/15 bg-white text-[#1E293B] hover:border-[#B5904B]'
+                    : 'border-[#F5F3EE]/12 bg-[#12161E] text-[#CBD2DC] hover:border-emerald-400/40 hover:text-emerald-300'
+              }`}
+            >
+              <CalendarClock
+                className={`h-3 w-3 ${
+                  showSlotsCard && isHarley
+                    ? 'text-[#D6C3A5]'
+                    : isHarley
+                      ? 'text-[#B5904B]'
+                      : 'text-emerald-400'
+                }`}
+              />
+              <span>{isDe ? 'Freie Termine' : isFa ? 'نوبت‌های آزاد' : 'Live Slots'}</span>
             </button>
 
             {bookingHref && (
@@ -849,6 +891,22 @@ export const ChatConversationPanel: React.FC<ChatConversationPanelProps> = ({
               setCbInquiry(prefillText);
               setShowCallbackForm(true);
               setShowQualifierCard(false);
+            }}
+          />
+        )}
+
+        {/* Real-Time Open Slots Picker inside Chat */}
+        {showSlotsCard && (
+          <LiveSlotPickerCard
+            presetId={presetId}
+            language={language}
+            accessKey={accessKey}
+            isHarley={isHarley}
+            onClose={() => setShowSlotsCard(false)}
+            onSelectSlot={(prefillText) => {
+              setCbInquiry(prefillText);
+              setShowCallbackForm(true);
+              setShowSlotsCard(false);
             }}
           />
         )}

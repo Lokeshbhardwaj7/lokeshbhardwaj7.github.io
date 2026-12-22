@@ -9,8 +9,14 @@ import {
   AssistantLink,
   ChatAssistantReply,
   detectQualifierIntent,
+  detectSlotIntent,
   getFallbackReply,
 } from './chatbotFallback';
+import {
+  generateSmartOpenSlots,
+  LiveSlotsResult,
+  OpenSlotItem,
+} from './liveSlots';
 
 export interface HistoryTurn {
   role: 'user' | 'assistant';
@@ -40,7 +46,15 @@ export interface DemoSessionAuth {
   key: string;
   role: 'owner' | 'client';
   allowedPreset: PresetId | '*';
+  expiresAt?: number | null;
   clientTokens?: Partial<Record<PresetId, string>>;
+  expiringTokens?: Partial<Record<PresetId, { token: string; expiresAt: number }>>;
+}
+
+export interface DemoVerifyResult {
+  auth: DemoSessionAuth | null;
+  expired?: boolean;
+  expiresAt?: number;
 }
 
 const LEADS_STORAGE_KEY = 'lokesh_ai_leads_v1';
@@ -70,6 +84,10 @@ export function getAuthorizedSessionForPreset(
 ): DemoSessionAuth | null {
   const auth = getStoredDemoAuth();
   if (!auth) return null;
+  if (auth.expiresAt && Date.now() > auth.expiresAt) {
+    clearStoredDemoAccessKey();
+    return null;
+  }
   if (auth.role === 'owner' && auth.allowedPreset === '*') {
     return auth;
   }
@@ -101,13 +119,13 @@ export function clearStoredDemoAccessKey(): void {
   }
 }
 
-export async function verifyDemoAccessKey(
+export async function verifyDemoAccessResult(
   accessKey: string,
   presetId: PresetId
-): Promise<DemoSessionAuth | null> {
+): Promise<DemoVerifyResult> {
   const trimmed = accessKey.trim();
   if (!trimmed || isStaticGitHubPagesHost()) {
-    return null;
+    return { auth: null };
   }
 
   try {
@@ -123,18 +141,29 @@ export async function verifyDemoAccessKey(
 
     if (res.status === 404 || res.status === 405) {
       staticHostDetected = true;
-      return null;
+      return { auth: null };
     }
 
     const contentType = res.headers.get('content-type') || '';
-    if (!contentType.includes('application/json')) return null;
+    if (!contentType.includes('application/json')) return { auth: null };
 
     const data = (await res.json()) as {
       unlocked?: boolean;
       role?: 'owner' | 'client' | 'none';
       allowedPreset?: PresetId | '*';
+      expiresAt?: number | null;
+      expired?: boolean;
       clientTokens?: Partial<Record<PresetId, string>>;
+      expiringTokens?: Partial<Record<PresetId, { token: string; expiresAt: number }>>;
     };
+
+    if (data.expired) {
+      return {
+        auth: null,
+        expired: true,
+        expiresAt: typeof data.expiresAt === 'number' ? data.expiresAt : undefined,
+      };
+    }
 
     if (
       res.ok &&
@@ -146,15 +175,25 @@ export async function verifyDemoAccessKey(
         key: trimmed,
         role: data.role,
         allowedPreset: data.allowedPreset,
+        expiresAt: typeof data.expiresAt === 'number' ? data.expiresAt : null,
         clientTokens: data.role === 'owner' ? data.clientTokens : undefined,
+        expiringTokens: data.role === 'owner' ? data.expiringTokens : undefined,
       };
       setStoredDemoAuth(auth);
-      return auth;
+      return { auth };
     }
-    return null;
+    return { auth: null };
   } catch {
-    return null;
+    return { auth: null };
   }
+}
+
+export async function verifyDemoAccessKey(
+  accessKey: string,
+  presetId: PresetId
+): Promise<DemoSessionAuth | null> {
+  const result = await verifyDemoAccessResult(accessKey, presetId);
+  return result.auth;
 }
 
 function isStaticGitHubPagesHost(): boolean {
@@ -297,6 +336,7 @@ export async function sendChatMessage(
       links: enrichment.links,
       openCallbackForm: enrichment.openCallbackForm,
       showQualifier: detectQualifierIntent(presetId, message, data.reply),
+      showSlots: detectSlotIntent(message, data.reply),
       suggestions: Array.isArray(data.suggestions) ? data.suggestions : undefined,
     };
   } catch {
@@ -439,6 +479,7 @@ export async function streamChatMessage(
         links: enrichment.links,
         openCallbackForm: enrichment.openCallbackForm,
         showQualifier: detectQualifierIntent(presetId, message, accumulated),
+        showSlots: detectSlotIntent(message, accumulated),
         suggestions,
       };
     }
@@ -464,6 +505,7 @@ export async function streamChatMessage(
             links: enrichment.links,
             openCallbackForm: enrichment.openCallbackForm,
             showQualifier: detectQualifierIntent(presetId, message, data.reply),
+            showSlots: detectSlotIntent(message, data.reply),
             suggestions: data.suggestions,
           },
           onChunk
@@ -482,6 +524,66 @@ export async function streamChatMessage(
     );
   } finally {
     window.clearTimeout(timeoutId);
+  }
+}
+
+export async function fetchLiveSlots(
+  presetId: PresetId,
+  language: ChatLanguage,
+  accessKey?: string
+): Promise<LiveSlotsResult> {
+  const smartFallback = generateSmartOpenSlots(presetId, language);
+  if (staticHostDetected || isStaticGitHubPagesHost()) {
+    return smartFallback;
+  }
+
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 4500);
+  try {
+    const effectiveKey =
+      accessKey || getAuthorizedSessionForPreset(presetId)?.key || '';
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'slots',
+        presetId,
+        language,
+        accessKey: effectiveKey || undefined,
+      }),
+      signal: controller.signal,
+    });
+    if (!res.ok) return smartFallback;
+    const data = (await res.json()) as {
+      ok?: boolean;
+      source?: 'google-calendar';
+      fallbackToSchedule?: boolean;
+      timezone?: string;
+      timezoneShort?: string;
+      lastSyncedLabel?: string;
+      slots?: OpenSlotItem[];
+    };
+    if (
+      data?.ok &&
+      !data.fallbackToSchedule &&
+      data.source === 'google-calendar' &&
+      Array.isArray(data.slots) &&
+      data.slots.length > 0
+    ) {
+      return {
+        ok: true,
+        source: 'google-calendar',
+        timezone: data.timezone || smartFallback.timezone,
+        timezoneShort: data.timezoneShort || smartFallback.timezoneShort,
+        lastSyncedLabel: data.lastSyncedLabel || 'Google Calendar Live',
+        slots: data.slots,
+      };
+    }
+    return smartFallback;
+  } catch {
+    return smartFallback;
+  } finally {
+    window.clearTimeout(timer);
   }
 }
 

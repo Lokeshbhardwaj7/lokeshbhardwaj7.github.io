@@ -29,7 +29,7 @@ interface LeadPayload {
 }
 
 interface ChatRequestBody {
-  action?: 'chat' | 'verify' | 'lead';
+  action?: 'chat' | 'verify' | 'lead' | 'slots';
   presetId?: string;
   message?: string;
   language?: string;
@@ -103,43 +103,75 @@ function timingSafeStringEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-async function deriveClientToken(
-  masterSecret: string,
-  presetId: Exclude<PresetId, 'portfolio'>
-): Promise<string> {
+async function hmacShortHex(secret: string, message: string): Promise<string> {
   const enc = new TextEncoder();
   const cryptoKey = await crypto.subtle.importKey(
     'raw',
-    enc.encode(masterSecret),
+    enc.encode(secret),
     { name: 'HMAC', hash: 'SHA-256' },
     false,
     ['sign']
   );
-  const signature = await crypto.subtle.sign(
-    'HMAC',
-    cryptoKey,
-    enc.encode(`lokesh-demo-scope:${presetId}`)
-  );
-  const shortHex = Array.from(new Uint8Array(signature))
+  const signature = await crypto.subtle.sign('HMAC', cryptoKey, enc.encode(message));
+  return Array.from(new Uint8Array(signature))
     .slice(0, 6)
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
+}
+
+async function deriveClientToken(
+  masterSecret: string,
+  presetId: Exclude<PresetId, 'portfolio'>
+): Promise<string> {
+  const shortHex = await hmacShortHex(masterSecret, `lokesh-demo-scope:${presetId}`);
   return `${presetId}-${shortHex}`;
 }
 
-async function buildAllClientTokens(
-  masterSecret: string
-): Promise<Record<Exclude<PresetId, 'portfolio'>, string>> {
-  const entries = await Promise.all(
-    CLIENT_PRESETS.map(async (presetId) => [
-      presetId,
-      await deriveClientToken(masterSecret, presetId),
-    ])
+async function deriveExpiringClientToken(
+  masterSecret: string,
+  presetId: Exclude<PresetId, 'portfolio'>,
+  daysValid = 7
+): Promise<{ token: string; expiresAt: number }> {
+  const expSec = Math.floor(Date.now() / 1000) + daysValid * 86400;
+  const expBase36 = expSec.toString(36);
+  const shortHex = await hmacShortHex(
+    masterSecret,
+    `lokesh-demo-exp:${presetId}:${expBase36}`
   );
-  return Object.fromEntries(entries) as Record<
-    Exclude<PresetId, 'portfolio'>,
-    string
-  >;
+  return {
+    token: `${presetId}-${expBase36}-${shortHex}`,
+    expiresAt: expSec * 1000,
+  };
+}
+
+async function buildAllClientTokens(masterSecret: string): Promise<{
+  clientTokens: Record<Exclude<PresetId, 'portfolio'>, string>;
+  expiringTokens: Record<Exclude<PresetId, 'portfolio'>, { token: string; expiresAt: number }>;
+}> {
+  const [permEntries, expEntries] = await Promise.all([
+    Promise.all(
+      CLIENT_PRESETS.map(async (presetId) => [
+        presetId,
+        await deriveClientToken(masterSecret, presetId),
+      ])
+    ),
+    Promise.all(
+      CLIENT_PRESETS.map(async (presetId) => [
+        presetId,
+        await deriveExpiringClientToken(masterSecret, presetId, 7),
+      ])
+    ),
+  ]);
+  return {
+    clientTokens: Object.fromEntries(permEntries) as Record<
+      Exclude<PresetId, 'portfolio'>,
+      string
+    >,
+    expiringTokens: Object.fromEntries(expEntries) as Record<
+      Exclude<PresetId, 'portfolio'>,
+      { token: string; expiresAt: number }
+    >,
+  };
 }
 
 async function authorizeAccess(
@@ -150,6 +182,8 @@ async function authorizeAccess(
   authorized: boolean;
   role: 'owner' | 'client' | 'none';
   allowedPreset: PresetId | '*';
+  expired?: boolean;
+  expiresAt?: number;
 }> {
   if (!masterSecret || !providedKey) {
     return { authorized: false, role: 'none', allowedPreset: 'portfolio' };
@@ -160,12 +194,40 @@ async function authorizeAccess(
   }
 
   if (targetPreset !== 'portfolio') {
-    const expectedClientToken = await deriveClientToken(
-      masterSecret,
-      targetPreset
-    );
+    const expectedClientToken = await deriveClientToken(masterSecret, targetPreset);
     if (timingSafeStringEqual(providedKey, expectedClientToken)) {
       return { authorized: true, role: 'client', allowedPreset: targetPreset };
+    }
+
+    const expMatch = providedKey.match(/^([a-z0-9]+)-([0-9a-z]+)-([a-f0-9]{12})$/);
+    if (expMatch && expMatch[1] === targetPreset) {
+      const expBase36 = expMatch[2];
+      const sigHex = expMatch[3];
+      const expectedSig = await hmacShortHex(
+        masterSecret,
+        `lokesh-demo-exp:${targetPreset}:${expBase36}`
+      );
+      if (timingSafeStringEqual(sigHex, expectedSig)) {
+        const expSec = Number.parseInt(expBase36, 36);
+        const expMs = expSec * 1000;
+        if (Number.isFinite(expMs) && expSec > 0) {
+          if (Date.now() > expMs) {
+            return {
+              authorized: false,
+              role: 'none',
+              allowedPreset: 'portfolio',
+              expired: true,
+              expiresAt: expMs,
+            };
+          }
+          return {
+            authorized: true,
+            role: 'client',
+            allowedPreset: targetPreset,
+            expiresAt: expMs,
+          };
+        }
+      }
     }
   }
 
@@ -321,11 +383,19 @@ export async function POST(request: Request): Promise<Response> {
 
       const auth = await authorizeAccess(masterSecret, providedKey, presetId);
       if (!auth.authorized) {
-        return jsonResponse({ ok: false, unlocked: false, role: 'none' }, 401);
+        return jsonResponse(
+          {
+            ok: false,
+            unlocked: false,
+            role: 'none',
+            ...(auth.expired ? { expired: true, expiresAt: auth.expiresAt } : {}),
+          },
+          401
+        );
       }
 
       if (auth.role === 'owner') {
-        const clientTokens = await buildAllClientTokens(masterSecret);
+        const { clientTokens, expiringTokens } = await buildAllClientTokens(masterSecret);
         return jsonResponse(
           {
             ok: true,
@@ -333,6 +403,7 @@ export async function POST(request: Request): Promise<Response> {
             role: 'owner',
             allowedPreset: '*',
             clientTokens,
+            expiringTokens,
           },
           200
         );
@@ -374,9 +445,79 @@ export async function POST(request: Request): Promise<Response> {
           unlocked: true,
           role: 'client',
           allowedPreset: auth.allowedPreset,
+          expiresAt: auth.expiresAt ?? null,
         },
         200
       );
+    }
+
+    // 1a. Handle Real-Time Live Calendar Free/Busy Slots (Apps Script Feed -> Smart Schedule fallback)
+    if (body.action === 'slots') {
+      if (presetId !== 'portfolio') {
+        const auth = await authorizeAccess(masterSecret, providedKey, presetId);
+        if (!auth.authorized) {
+          return jsonResponse(
+            {
+              ok: false,
+              unauthorized: true,
+              ...(auth.expired ? { expired: true, expiresAt: auth.expiresAt } : {}),
+            },
+            401
+          );
+        }
+      }
+
+      const slotIp =
+        request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+        request.headers.get('x-real-ip') ||
+        'unknown';
+      if (isRateLimited(`${slotIp}:slots`)) {
+        return jsonResponse({ ok: true, fallbackToSchedule: true, reason: 'rate_limited' }, 200);
+      }
+
+      const calendarUrl = getEnv('CALENDAR_SLOTS_URL');
+      if (!calendarUrl) {
+        return jsonResponse({ ok: true, fallbackToSchedule: true }, 200);
+      }
+
+      const slotCtrl = new AbortController();
+      const slotTimer = setTimeout(() => slotCtrl.abort(), 3500);
+      try {
+        const targetUrl = `${calendarUrl}${calendarUrl.includes('?') ? '&' : '?'}presetId=${encodeURIComponent(presetId)}&lang=${encodeURIComponent(body.language || 'en')}`;
+        const calRes = await fetch(targetUrl, {
+          method: 'GET',
+          redirect: 'follow',
+          signal: slotCtrl.signal,
+        });
+        if (!calRes.ok) {
+          return jsonResponse({ ok: true, fallbackToSchedule: true }, 200);
+        }
+        const calData = (await calRes.json().catch(() => null)) as {
+          ok?: boolean;
+          slots?: unknown[];
+          timezone?: string;
+          timezoneShort?: string;
+          lastSyncedLabel?: string;
+        } | null;
+        if (calData?.ok && Array.isArray(calData.slots) && calData.slots.length > 0) {
+          return jsonResponse(
+            {
+              ok: true,
+              source: 'google-calendar',
+              timezone: calData.timezone,
+              timezoneShort: calData.timezoneShort,
+              lastSyncedLabel: calData.lastSyncedLabel,
+              slots: calData.slots.slice(0, 6),
+            },
+            200
+          );
+        }
+        return jsonResponse({ ok: true, fallbackToSchedule: true }, 200);
+      } catch {
+        return jsonResponse({ ok: true, fallbackToSchedule: true }, 200);
+      } finally {
+        clearTimeout(slotTimer);
+      }
     }
 
     // 1b. Handle Server-Side Lead Callback Webhook Dispatch

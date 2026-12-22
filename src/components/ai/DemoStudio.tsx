@@ -10,6 +10,7 @@ import {
   Code2,
   Copy,
   ExternalLink,
+  Globe,
   KeyRound,
   Layers,
   Lock,
@@ -34,13 +35,25 @@ import {
   getAllLiveLeadCount,
   getAuthorizedSessionForPreset,
   LEADS_UPDATED_EVENT,
-  verifyDemoAccessKey,
+  verifyDemoAccessResult,
 } from '../../utils/chatClient';
 import { ChatConversationPanel } from './ChatConversationPanel';
 import { DemoAccessGate } from './DemoAccessGate';
 import { EmbedSnippetModal } from './EmbedSnippetModal';
 import { OwnerInviteModal } from './OwnerInviteModal';
 import { StaffMorningDigest } from './StaffMorningDigest';
+import { WebsiteWidgetPreview } from './WebsiteWidgetPreview';
+
+function formatRemainingExpiry(expiresAt: number): string {
+  const diffMs = Math.max(0, expiresAt - Date.now());
+  const totalHours = Math.ceil(diffMs / 3_600_000);
+  if (totalHours >= 24) {
+    const days = Math.floor(totalHours / 24);
+    const remHours = totalHours % 24;
+    return `${days}d ${remHours}h left`;
+  }
+  return `${totalHours}h left`;
+}
 
 interface DemoStudioProps {
   activePreset: PresetId;
@@ -52,7 +65,7 @@ interface DemoStudioProps {
   onExitStudio: () => void;
 }
 
-type StudioViewMode = 'customer' | 'digest';
+type StudioViewMode = 'customer' | 'website' | 'digest';
 
 export const DemoStudio: React.FC<DemoStudioProps> = ({
   activePreset,
@@ -72,6 +85,7 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
   const [checkingKey, setCheckingKey] = useState<boolean>(
     () => requiresLock && Boolean(urlKey)
   );
+  const [expiredLink, setExpiredLink] = useState<boolean>(false);
   const [showOwnerSwitcher, setShowOwnerSwitcher] = useState<boolean>(
     () => initialStudioMode
   );
@@ -106,17 +120,19 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
     const existing = getAuthorizedSessionForPreset(activePreset);
     if (!urlKey) {
       setSessionAuth(existing);
+      setExpiredLink(false);
       setCheckingKey(false);
       return;
     }
 
     let cancelled = false;
     setCheckingKey(true);
-    void verifyDemoAccessKey(urlKey, activePreset).then((auth) => {
+    void verifyDemoAccessResult(urlKey, activePreset).then((res) => {
       if (cancelled) return;
-      if (auth) {
-        setSessionAuth(auth);
-        if (auth.role === 'owner' && initialStudioMode) {
+      setExpiredLink(Boolean(res.expired));
+      if (res.auth) {
+        setSessionAuth(res.auth);
+        if (res.auth.role === 'owner' && initialStudioMode) {
           setShowOwnerSwitcher(true);
         }
         if (typeof window !== 'undefined') {
@@ -125,7 +141,7 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
           window.history.replaceState({}, '', `${cleanUrl.pathname}${cleanUrl.search}`);
         }
       } else {
-        setSessionAuth(existing);
+        setSessionAuth(res.expired ? null : existing);
       }
       setCheckingKey(false);
     });
@@ -190,7 +206,9 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
       <DemoAccessGate
         presetId={activePreset}
         checkingInitial={checkingKey}
+        expiredNotice={expiredLink}
         onUnlocked={(auth) => {
+          setExpiredLink(false);
           setSessionAuth(auth);
           if (auth.role === 'owner') {
             setShowOwnerSwitcher(true);
@@ -451,7 +469,7 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
               </nav>
             ) : (
               <div
-                className={`flex items-center gap-2 font-mono text-xs ${
+                className={`flex flex-wrap items-center gap-2 font-mono text-xs ${
                   isHarley ? 'text-[#475569]' : 'text-[#98A0AD]'
                 }`}
               >
@@ -465,10 +483,22 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
                     ? `Portfolio AI Concierge · ${preset.businessName}`
                     : `Dedicated Client Preview · ${preset.businessName}`}
                 </span>
+                {sessionAuth?.expiresAt && (
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] ${
+                      isHarley
+                        ? 'border-[#B5904B]/40 bg-[#FAF8F4] text-[#8C6D32]'
+                        : 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
+                    }`}
+                  >
+                    <Clock className="h-2.5 w-2.5" />
+                    <span>7-Day Preview · {formatRemainingExpiry(sessionAuth.expiresAt)}</span>
+                  </span>
+                )}
               </div>
             )}
 
-            {/* Patient/Customer View vs Staff Morning Digest Toggle */}
+            {/* Chat vs Live Website Bubble Preview vs Staff Morning Digest Toggle */}
             <div
               className={`inline-flex w-full items-center rounded-full border p-1 md:w-auto ${
                 isHarley
@@ -483,7 +513,7 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
                 role="tab"
                 aria-selected={viewMode === 'customer'}
                 onClick={() => setViewMode('customer')}
-                className={`flex flex-1 items-center justify-center gap-1.5 rounded-full px-2.5 py-1.5 font-mono text-[11px] whitespace-nowrap transition-colors sm:px-3.5 sm:text-xs md:flex-initial ${
+                className={`flex flex-1 items-center justify-center gap-1.5 rounded-full px-2 py-1.5 font-mono text-[11px] whitespace-nowrap transition-colors sm:px-3.5 sm:text-xs md:flex-initial ${
                   viewMode === 'customer'
                     ? isHarley
                       ? 'bg-[#0F172A] font-semibold text-white'
@@ -494,7 +524,8 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
                 }`}
               >
                 <MessageSquare className="h-3.5 w-3.5 shrink-0" />
-                <span>
+                <span className="sm:hidden">Chat</span>
+                <span className="hidden sm:inline">
                   {preset.category === 'dental'
                     ? 'Patient View'
                     : preset.category === 'aesthetics'
@@ -506,9 +537,29 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
               <button
                 type="button"
                 role="tab"
+                aria-selected={viewMode === 'website'}
+                onClick={() => setViewMode('website')}
+                className={`flex flex-1 items-center justify-center gap-1.5 rounded-full px-2 py-1.5 font-mono text-[11px] whitespace-nowrap transition-colors sm:px-3.5 sm:text-xs md:flex-initial ${
+                  viewMode === 'website'
+                    ? isHarley
+                      ? 'bg-[#0F172A] font-semibold text-white'
+                      : 'bg-[#F5F3EE] font-semibold text-[#060709]'
+                    : isHarley
+                      ? 'text-[#475569] hover:text-[#0F172A]'
+                      : 'text-[#98A0AD] hover:text-[#F5F3EE]'
+                }`}
+              >
+                <Globe className="h-3.5 w-3.5 shrink-0" />
+                <span className="sm:hidden">On-Site</span>
+                <span className="hidden sm:inline">Live Site Preview</span>
+              </button>
+
+              <button
+                type="button"
+                role="tab"
                 aria-selected={viewMode === 'digest'}
                 onClick={() => setViewMode('digest')}
-                className={`flex flex-1 items-center justify-center gap-1.5 rounded-full px-2.5 py-1.5 font-mono text-[11px] whitespace-nowrap transition-colors sm:px-3.5 sm:text-xs md:flex-initial ${
+                className={`flex flex-1 items-center justify-center gap-1.5 rounded-full px-2 py-1.5 font-mono text-[11px] whitespace-nowrap transition-colors sm:px-3.5 sm:text-xs md:flex-initial ${
                   viewMode === 'digest'
                     ? isHarley
                       ? 'bg-[#B5904B] font-semibold text-white'
@@ -519,7 +570,8 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
                 }`}
               >
                 <Sun className="h-3.5 w-3.5 shrink-0" />
-                <span>Staff Morning Digest</span>
+                <span className="sm:hidden">Digest</span>
+                <span className="hidden sm:inline">Staff Morning Digest</span>
                 <span
                   className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
                     viewMode === 'digest'
@@ -539,8 +591,18 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
         </div>
       </header>
 
-      {/* Main Studio Grid */}
+      {/* Main Studio Grid OR On-Site Website Floating Preview */}
       <main className="relative z-10 mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        {viewMode === 'website' ? (
+          <WebsiteWidgetPreview
+            presetId={activePreset}
+            language={language}
+            accessKey={verifiedKey}
+            showEngineBadge={isOwner}
+            onLanguageChange={preset.hasBilingual ? setLanguage : undefined}
+            onOpenStaffDigest={() => setViewMode('digest')}
+          />
+        ) : (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
           {/* Left Context & Preset Capabilities (appears below chat on mobile for instant interaction) */}
           <aside className="order-2 space-y-5 lg:order-1 lg:col-span-5">
@@ -940,6 +1002,7 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
             )}
           </section>
         </div>
+        )}
       </main>
 
       {isOwner && (
@@ -954,6 +1017,7 @@ export const DemoStudio: React.FC<DemoStudioProps> = ({
           <OwnerInviteModal
             open={ownerInviteModalOpen}
             clientTokens={sessionAuth?.clientTokens}
+            expiringTokens={sessionAuth?.expiringTokens}
             onClose={() => setOwnerInviteModalOpen(false)}
           />
         </>

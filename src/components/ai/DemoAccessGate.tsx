@@ -17,6 +17,7 @@ interface DemoAccessGateProps {
   onUnlocked: (auth: DemoSessionAuth) => void;
   onExitStudio: () => void;
   checkingInitial?: boolean;
+  expiredNotice?: boolean;
 }
 
 export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
@@ -24,6 +25,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
   onUnlocked,
   onExitStudio,
   checkingInitial = false,
+  expiredNotice = false,
 }) => {
   const [passcode, setPasscode] = useState('');
   const [showKey, setShowKey] = useState(false);
@@ -82,13 +84,18 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
             <Lock className="h-6 w-6" />
           </div>
           <h1 className="mt-4 text-xl font-bold tracking-tight text-[#F5F3EE] sm:text-2xl">
-            Private Client Demo
+            {expiredNotice ? '7-Day Private Preview Expired' : 'Private Client Demo'}
           </h1>
           <p className="mt-2 text-xs leading-relaxed text-[#98A0AD]">
-            This AI receptionist preview is scoped and restricted to invited
-            clients and authorized reviewers. Enter your access code or open your
-            private invite link.
+            {expiredNotice
+              ? 'This time-limited outreach preview link has expired for security and privacy. Request a fresh 7-day access link or enter a permanent invite code below.'
+              : 'This AI receptionist preview is scoped and restricted to invited clients and authorized reviewers. Enter your access code or open your private invite link.'}
           </p>
+          {expiredNotice && (
+            <div className="mt-3 rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 font-mono text-[11px] text-amber-200">
+              Preview access window ended — email {PROFILE.email} for renewal.
+            </div>
+          )}
         </div>
 
         {checkingInitial ? (
