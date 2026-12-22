@@ -32,6 +32,7 @@ interface LeadPayload {
 interface ChatRequestBody {
   action?: 'chat' | 'verify' | 'lead' | 'slots';
   presetId?: string;
+  ref?: string;
   message?: string;
   language?: string;
   accessKey?: string;
@@ -430,7 +431,27 @@ export async function POST(request: Request): Promise<Response> {
         request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
         request.headers.get('x-real-ip') ||
         'unknown';
-      if (leadWebhookUrl && shouldSendDemoAlert(`${clientIp}:${auth.allowedPreset}`)) {
+      const rawUa = (request.headers.get('user-agent') || '').slice(0, 160);
+      const isScannerBot =
+        /bot|crawler|spider|headless|preview|scanner|barracuda|mimecast|proofpoint|curl|wget|python|X11;\s*Linux\s*x86_64.*Chrome\/124\.0\.0\.0/i.test(
+          rawUa
+        );
+      const clientRef =
+        typeof body.ref === 'string'
+          ? body.ref
+              .replace(/[^a-zA-Z0-9._ -]/g, '')
+              .trim()
+              .slice(0, 40)
+          : '';
+      const trackedBusinessName = clientRef
+        ? `${auth.allowedPreset} (${clientRef})`
+        : auth.allowedPreset;
+
+      if (
+        leadWebhookUrl &&
+        !isScannerBot &&
+        shouldSendDemoAlert(`${clientIp}:${auth.allowedPreset}:${clientRef}`)
+      ) {
         const alertController = new AbortController();
         const alertTimer = setTimeout(() => alertController.abort(), 3200);
         try {
@@ -441,9 +462,10 @@ export async function POST(request: Request): Promise<Response> {
             body: JSON.stringify({
               eventType: 'demo_opened',
               presetId: auth.allowedPreset,
-              businessName: auth.allowedPreset,
+              businessName: trackedBusinessName,
+              ref: clientRef || undefined,
               timestamp: new Date().toISOString(),
-              userAgent: (request.headers.get('user-agent') || '').slice(0, 160),
+              userAgent: rawUa,
             }),
             signal: alertController.signal,
           });

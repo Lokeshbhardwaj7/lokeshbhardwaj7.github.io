@@ -128,6 +128,14 @@ export async function verifyDemoAccessResult(
     return { auth: null };
   }
 
+  const clientRef =
+    typeof window !== 'undefined'
+      ? (new URLSearchParams(window.location.search).get('ref') || '')
+          .replace(/[^a-zA-Z0-9._ -]/g, '')
+          .trim()
+          .slice(0, 40)
+      : '';
+
   try {
     const res = await fetch('/api/chat', {
       method: 'POST',
@@ -136,6 +144,7 @@ export async function verifyDemoAccessResult(
         action: 'verify',
         presetId,
         accessKey: trimmed,
+        ...(clientRef ? { ref: clientRef } : {}),
       }),
     });
 
